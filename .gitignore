@@ -1,0 +1,47 @@
+# Java / Maven
+target/
+!.mvn/wrapper/maven-wrapper.jar
+*.class
+*.jar
+!maven-wrapper.jar
+*.log
+hs_err_pid*
+replay_pid*
+
+# IDE
+.idea/
+*.iml
+*.iws
+.vscode/
+.settings/
+.classpath
+.project
+nbproject/
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Local config & secrets
+.env
+.env.local
+*.local.properties
+application-local-secrets.yml
+
+# Node / Angular
+node_modules/
+dist/
+.angular/
+npm-debug.log*
+yarn-error.log*
+.nx/
+coverage/
+
+# Infra local state
+*.tfstate
+*.tfstate.*
+.terraform/
+.opentofu/
+kubeconfig
+*.kubeconfig

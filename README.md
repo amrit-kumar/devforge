@@ -1,0 +1,255 @@
+# DevForge
+
+Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
+that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
+
+> **Status: scaffold only.** No features implemented yet. See [Feature matrix](#feature-matrix) for
+> real status and [What's been built](#whats-been-built) for the changelog.
+
+---
+
+## Problem
+
+Every team in an organisation independently recreates the same things, slightly differently each time:
+
+- repository structure and build configuration
+- Dockerfiles, usually with a different base image and a different set of mistakes
+- CI pipelines — build, test, scan — reinvented per team
+- Kubernetes manifests and Helm charts
+- monitoring, dashboards and alerts, if they get done at all
+- security configuration and secret handling
+- deployment workflows
+
+The cost is not just the duplicated effort. It is that **standards exist only in documentation nobody
+reads**, so security scanning is missing from a third of services, observability is inconsistent, and
+nobody can answer "which services are below our reliability bar" without asking each team.
+
+## Purpose
+
+Build an Internal Developer Platform with **golden paths**: an opinionated, supported route from idea
+to a running, observable, scanned, deployed service — where the standard is the easiest option rather
+than a policy document.
+
+```
+Developer Portal → Service Catalog → Template Engine
+    → repo + Docker + CI + Helm + Terraform + dashboards
+        → GitOps deployment → scorecard
+```
+
+This is the repository that argues for Lead/Staff scope: improving how *other teams* build, not
+shipping one more service.
+
+## Skills demonstrated
+
+Platform engineering · Backstage · service catalog modelling · template and scaffolder engineering ·
+Kubernetes and Helm · GitOps with Argo CD · CI/CD pipeline design · OpenTofu infrastructure as code ·
+policy-as-code enforcement · security automation · developer experience · RBAC.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+    Dev[Developer] --> Portal[Backstage developer portal]
+    Portal --> Catalog[(Service catalog<br/>ownership · lifecycle · dependencies)]
+    Portal --> Scaffold[Template engine<br/>golden paths]
+
+    Scaffold --> Repo[Repository structure]
+    Scaffold --> Docker[Standard Dockerfile]
+    Scaffold --> CI[CI pipeline<br/>build · test · scan]
+    Scaffold --> Helm[Helm chart]
+    Scaffold --> Tofu[OpenTofu modules]
+    Scaffold --> Obs[Observability bootstrap<br/>OTel + Grafana dashboard]
+
+    CI --> Scan[Security scanning<br/>Trivy · dependency · SBOM]
+    Helm --> Argo[Argo CD<br/>GitOps]
+    Tofu --> Argo
+    Argo --> K8s[(kind cluster)]
+
+    Policy[Policy-as-code] -.enforces.-> Scaffold
+    Policy -.enforces.-> CI
+    Catalog --> Score[Developer scorecard<br/>coverage · docs · vulnerabilities · SLO]
+    K8s --> Score
+    Scan --> Score
+```
+
+**The scorecard is what makes the platform honest.** A catalog that only lists services is a phone
+book; the scorecard reads real signals — scan results, dashboard presence, deployment status — and
+shows which services actually meet the standard.
+
+---
+
+## Technology & rationale
+
+| Technology | Why it is here |
+|---|---|
+| Backstage | The portal *is* the product here; building a bespoke React portal would add work and prove less. Apache-2.0 |
+| Node 22 | Backstage's runtime; shares the toolchain with the portfolio's Angular projects |
+| Java 21 + Spring Boot 4.1 | The golden-path service template — the thing being generated |
+| Helm | Reusable, parameterised deployments |
+| kind | Local Kubernetes without EKS or any cloud bill |
+| Argo CD | GitOps — the cluster reconciles to git, so "what is deployed" has one answer |
+| OpenTofu | Infrastructure as code, MPL-2.0 — replaces Terraform, no Terraform Cloud |
+| GitHub Actions | CI, free for public repositories |
+| Trivy | Container and dependency scanning, free |
+| CycloneDX | SBOM generation |
+| OpenTelemetry + Grafana | The observability the templates bootstrap automatically |
+
+**Nothing paid, nothing cloud-mandatory.** Substitutions: EKS→kind, Terraform Cloud→OpenTofu CLI,
+hosted Argo CD→self-hosted in kind.
+
+---
+
+## Feature matrix
+
+| ID | Feature | Status | Evidence |
+|---|---|---|---|
+| DF-01 | Service catalog — register and discover services | ⏳ planned | |
+| DF-02 | Spring service template — production-ready generator | ⏳ planned | |
+| DF-03 | Repository creation — generate repo structure | ⏳ planned | |
+| DF-04 | Standard Dockerfile — container packaging | ⏳ planned | |
+| DF-05 | CI pipeline generator — build, test, security checks | ⏳ planned | |
+| DF-06 | Kubernetes manifests — deployment, service, config | ⏳ planned | |
+| DF-07 | Helm charts — reusable deployments | ⏳ planned | |
+| DF-08 | OpenTofu modules — infrastructure provisioning | ⏳ planned | |
+| DF-09 | Environment provisioning — dev/test/prod abstraction | ⏳ planned | |
+| DF-10 | GitOps deployment — Argo CD workflow | ⏳ planned | |
+| DF-11 | Secret management — Vault / Secrets Manager integration | ⏳ planned | |
+| DF-12 | Observability bootstrap — OTel enabled automatically | ⏳ planned | |
+| DF-13 | Grafana dashboard generation — default service dashboard | ⏳ planned | |
+| DF-14 | Security scanning — SAST, dependency, container | ⏳ planned | |
+| DF-15 | Policy-as-code — enforce organisational rules | ⏳ planned | |
+| DF-16 | Developer scorecard — coverage, docs, vulns, SLO status | ⏳ planned | |
+| DF-17 | RBAC — platform permissions | ⏳ planned | |
+| DF-18 | Deployment strategies — rolling, blue-green, canary | ⏳ planned | |
+| DF-19 | Golden paths — Java service, Kafka worker, REST API | ⏳ planned | |
+| DF-20 | Developer portal UI — self-service provisioning | ⏳ planned | |
+
+Legend: ⏳ planned · 🚧 in progress · ✅ done
+
+---
+
+## Build plan
+
+### M1 — Catalog & first golden path (DF-01 … DF-05)
+
+Backstage running locally with a catalog populated from `catalog-info.yaml` descriptors — ownership,
+lifecycle, dependencies. The first scaffolder template producing a complete Spring Boot 4.1 service:
+repository layout, multi-stage Dockerfile with a non-root user and a pinned base image, and a GitHub
+Actions workflow doing build, test and scan. **The generated service is the proof** — it must build and
+run without a human editing it first.
+*Verify*: scaffold a service from the portal, build the generated repo, run its container.
+
+### M2 — Deployment path (DF-06 … DF-10)
+
+Generated Kubernetes manifests and a parameterised Helm chart. OpenTofu modules for the supporting
+infrastructure. An environment abstraction so dev/test/prod differ by values, not by hand-edited
+copies. Argo CD in kind reconciling the generated chart from git.
+*Verify*: scaffold → commit → Argo syncs → pod running in kind, shown with `kubectl get pods`.
+
+### M3 — Standards enforced automatically (DF-11 … DF-15)
+
+Secret management wired in so no template ever produces a hard-coded credential. OpenTelemetry enabled
+in the generated service by default. A Grafana dashboard generated per service. Trivy, dependency
+scanning and SBOM in every generated pipeline. Policy-as-code rejecting non-conforming manifests.
+
+### M4 — Visibility & self-service (DF-16 … DF-20)
+
+The developer scorecard, reading real signals rather than declared ones. Platform RBAC. Deployment
+strategy variants — rolling, blue-green and canary — as chart options. Two further golden paths (Kafka
+worker, plain REST API). The portal wired end to end so a developer provisions without a platform
+engineer.
+
+---
+
+## Repository layout
+
+```
+devforge/
+├── portal/            Backstage app + plugins
+├── templates/
+│   ├── java-service/  golden path 1 — Spring Boot service
+│   ├── kafka-worker/  golden path 2
+│   └── rest-api/      golden path 3
+├── catalog/           catalog-info descriptors, org model
+├── policies/          policy-as-code rules
+├── infra/
+│   ├── helm/  opentofu/  argocd/  kind/
+├── docs/
+│   ├── adr/  diagrams/
+│   └── screenshots/   ui · architecture · infrastructure · security
+├── scripts/
+└── .github/workflows/
+```
+
+## Local setup
+
+**Prerequisites** — Node 22+, Java 21, Docker Desktop, `kind`, `kubectl`, `helm`. The last three are
+not installed on this machine yet and land with DF-06.
+
+Exact commands arrive with DF-01. The shape will be:
+
+```bash
+kind create cluster --config infra/kind/cluster.yaml
+```
+
+```bash
+cd portal && yarn dev
+```
+
+| Surface | URL |
+|---|---|
+| Backstage portal | http://localhost:3000 |
+| Argo CD | http://localhost:8090 |
+| Grafana | http://localhost:3001 |
+
+## Demo credentials
+
+**Synthetic only.**
+
+```
+platform-admin@example.local
+developer@example.local
+```
+
+## API documentation
+
+DevForge has **no custom frontend** — Backstage is the UI, which is the point of the project. The
+scaffolder and catalog APIs are Backstage's own; any DevForge-specific backend plugin exposes OpenAPI.
+
+## Verification approach
+
+**Automated tests are deferred** — see `docs/adr/ADR-0002-testing-deferred.md`. Verification here is
+unusually concrete: scaffold a service from the portal, build it, run it, deploy it to kind, and
+confirm Argo CD reports it synced. A template that produces something that does not build is a failed
+feature.
+
+## Screenshots
+
+`docs/screenshots/` → `ui/ architecture/ infrastructure/ security/`. None exist yet.
+
+## Architecture Decision Records
+
+| ADR | Decision | Status |
+|---|---|---|
+| ADR-0001 | Backstage rather than a bespoke portal | written with DF-01 |
+| ADR-0002 | Automated tests deferred; verification by scaffolding and deploying | written with DF-01 |
+| ADR-0003 | OpenTofu over Terraform; kind over EKS | written with DF-08 |
+
+## Conventions
+
+- **Git** — one feature ID per commit, conventional format, **never `git push`**. DevForge generates
+  repository *content*; it never creates or pushes to a remote without an explicit instruction.
+- **Comments** — template parameters, policy rules and anything a consuming team must understand to
+  use a golden path correctly.
+- **Truthfulness** — the scorecard reports measured signals. No service is marked compliant because a
+  template claimed it would be.
+
+---
+
+## What's been built
+
+| Date | Feature | What actually works |
+|---|---|---|
+| — | — | Nothing yet. Repository scaffolded. |
