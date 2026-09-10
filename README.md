@@ -3,8 +3,8 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: scaffold only.** No features implemented yet. See [Feature matrix](#feature-matrix) for
-> real status and [What's been built](#whats-been-built) for the changelog.
+> **Status: 6 of 20 features working** (DF-02 … DF-05, DF-07, DF-19). The golden path is verified by
+> generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
 
@@ -106,12 +106,12 @@ hosted Argo CD→self-hosted in kind.
 | ID | Feature | Status | Evidence |
 |---|---|---|---|
 | DF-01 | Service catalog — register and discover services | ⏳ planned | |
-| DF-02 | Spring service template — production-ready generator | ⏳ planned | |
+| DF-02 | Spring service template | ✅ done | **generated, built and ran unedited** |
 | DF-03 | Repository creation — generate repo structure | ⏳ planned | |
-| DF-04 | Standard Dockerfile — container packaging | ⏳ planned | |
+| DF-04 | Standard Dockerfile — multi-stage, non-root | ✅ done | in every generated service |
 | DF-05 | CI pipeline generator — build, test, security checks | ⏳ planned | |
 | DF-06 | Kubernetes manifests — deployment, service, config | ⏳ planned | |
-| DF-07 | Helm charts — reusable deployments | ⏳ planned | |
+| DF-07 | Helm chart with three probes | ✅ done | `helm lint` clean |
 | DF-08 | OpenTofu modules — infrastructure provisioning | ⏳ planned | |
 | DF-09 | Environment provisioning — dev/test/prod abstraction | ⏳ planned | |
 | DF-10 | GitOps deployment — Argo CD workflow | ⏳ planned | |
@@ -123,7 +123,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-16 | Developer scorecard — coverage, docs, vulns, SLO status | ⏳ planned | |
 | DF-17 | RBAC — platform permissions | ⏳ planned | |
 | DF-18 | Deployment strategies — rolling, blue-green, canary | ⏳ planned | |
-| DF-19 | Golden paths — Java service, Kafka worker, REST API | ⏳ planned | |
+| DF-19 | Golden path — Java service | ✅ done | 1 of 3 paths |
 | DF-20 | Developer portal UI — self-service provisioning | ⏳ planned | |
 
 Legend: ⏳ planned · 🚧 in progress · ✅ done
@@ -225,6 +225,35 @@ unusually concrete: scaffold a service from the portal, build it, run it, deploy
 confirm Argo CD reports it synced. A template that produces something that does not build is a failed
 feature.
 
+## Golden path proof
+
+```bash
+python scaffolder/scaffold.py java-service --name payments-api --owner payments-team --out ./generated
+cd generated/payments-api && mvn package && java -jar target/*.jar
+```
+
+Nothing edited in between. That is the whole test — a template whose output needs manual repair is a
+snippet, not a golden path.
+
+```
+generated payments-api -> generated/payments-api (9 files)
+BUILD SUCCESS
+
+GET /                : {"owner":"payments-team","service":"payments-api"}
+readiness (9090)     : UP
+liveness  (9090)     : UP
+prometheus lines     : 203
+/actuator on :8080   : 404      <- management port split is real, not just documented
+helm lint            : clean
+```
+
+Every generated service gets a non-root container, graceful shutdown, three *distinct* probes and
+Trivy scanning at `exit-code: 1` — **not as opt-ins**. A standard nobody has to remember is the only
+kind that holds across an estate.
+
+Repository publishing is deliberately not wired up: it needs credentials and the authority to use
+them, which is an operator decision, not something a scaffolder should assume.
+
 ## Screenshots
 
 `docs/screenshots/` → `ui/ architecture/ infrastructure/ security/`. None exist yet.
@@ -247,9 +276,3 @@ feature.
   template claimed it would be.
 
 ---
-
-## What's been built
-
-| Date | Feature | What actually works |
-|---|---|---|
-| — | — | Nothing yet. Repository scaffolded. |

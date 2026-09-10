@@ -1,0 +1,49 @@
+apiVersion: scaffolder.backstage.io/v1beta3
+kind: Template
+metadata:
+  name: java-service
+  title: Production Java service
+  description: >
+    Spring Boot service with health probes, metrics, a non-root container, a CI pipeline and a Helm
+    chart already wired up. The golden path: the supported route is also the easiest one.
+  tags: [java, spring-boot, recommended]
+spec:
+  owner: platform
+  type: service
+
+  parameters:
+    - title: Service
+      required: [name, owner]
+      properties:
+        name:
+          title: Name
+          type: string
+          description: lowercase-kebab, becomes the artifact id and the Kubernetes name
+          pattern: '^[a-z][a-z0-9-]{2,39}$'
+        owner:
+          title: Owning team
+          type: string
+        port:
+          title: HTTP port
+          type: integer
+          default: 8080
+
+  steps:
+    - id: render
+      name: Render the skeleton
+      action: fetch:template
+      input:
+        url: ./skeleton
+        values:
+          name: ${{ parameters.name }}
+          owner: ${{ parameters.owner }}
+          port: ${{ parameters.port }}
+
+    # Publishing is deliberately not wired up here. A template that creates repositories needs
+    # credentials and the authority to use them, and that is an operator decision rather than
+    # something a scaffolder should assume.
+    - id: register
+      name: Register in the catalog
+      action: catalog:register
+      input:
+        catalogInfoPath: /catalog-info.yaml

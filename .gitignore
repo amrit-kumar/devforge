@@ -45,3 +45,10 @@ coverage/
 .opentofu/
 kubeconfig
 *.kubeconfig
+
+generated/
+*.log
+*.err
+
+# Working notes (what was done and why) - local only, see README.md
+README-WORKLOG.md

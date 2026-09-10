@@ -1,0 +1,22 @@
+name: ci
+on: [push, pull_request]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { java-version: '21', distribution: temurin, cache: maven }
+      - run: mvn -B verify
+
+      # Scanning is in the generated pipeline rather than something teams opt into. A standard
+      # nobody has to remember is the only kind that holds across an estate.
+      - name: Build image
+        run: docker build -t ${{ values.name }}:ci .
+      - name: Scan image
+        uses: aquasecurity/trivy-action@master
+        with:
+          image-ref: ${{ values.name }}:ci
+          severity: HIGH,CRITICAL
+          exit-code: '1'

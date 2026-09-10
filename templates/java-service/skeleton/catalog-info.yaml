@@ -1,0 +1,12 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: ${{ values.name }}
+  annotations:
+    # Wired at generation time so the service appears on dashboards without anyone remembering to
+    # add it. Observability that depends on being remembered is observability half the estate lacks.
+    prometheus.io/scrape: "true"
+spec:
+  type: service
+  lifecycle: experimental
+  owner: ${{ values.owner }}

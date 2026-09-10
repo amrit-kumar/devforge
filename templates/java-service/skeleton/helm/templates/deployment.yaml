@@ -1,0 +1,34 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Chart.Name }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels: { app: {{ .Chart.Name }} }
+  template:
+    metadata:
+      labels: { app: {{ .Chart.Name }} }
+    spec:
+      terminationGracePeriodSeconds: 40
+      containers:
+        - name: {{ .Chart.Name }}
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          ports:
+            - { name: http, containerPort: {{ .Values.service.port }} }
+            - { name: management, containerPort: {{ .Values.management.port }} }
+          # Three probes doing three jobs. Readiness pulls a pod out of rotation when a dependency
+          # is gone; liveness only catches a wedged process. Conflating them restarts every replica
+          # at once during a database blip.
+          startupProbe:
+            httpGet: { path: /actuator/health/readiness, port: management }
+            failureThreshold: 30
+            periodSeconds: 5
+          readinessProbe:
+            httpGet: { path: /actuator/health/readiness, port: management }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /actuator/health/liveness, port: management }
+            periodSeconds: 20
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}

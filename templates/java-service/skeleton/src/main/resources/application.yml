@@ -1,0 +1,14 @@
+server:
+  port: ${{ values.port }}
+  # Finish in-flight requests on shutdown. A rolling deploy drops traffic without it, and no team
+  # should have to discover that for themselves.
+  shutdown: graceful
+
+spring.application.name: ${{ values.name }}
+
+management:
+  # Actuator on its own port, unpublished outside the cluster. Probes and scraping reach it; the
+  # internet does not - a network boundary rather than an auth rule on a shared port.
+  server.port: 9090
+  endpoints.web.exposure.include: health,info,prometheus
+  endpoint.health.probes.enabled: true

@@ -1,0 +1,85 @@
+"""
+Renders a golden-path template into a working service.
+
+    python scaffolder/scaffold.py java-service --name payments-api --owner payments-team --out ./generated
+
+Backstage's scaffolder does this in production; this is the same substitution without needing
+Backstage running, so the templates can be verified in CI and by anyone with Python. The point of a
+golden path is that the generated service builds and runs with nothing edited by hand — a template
+that produces something needing manual repair is not a golden path, it is a snippet.
+"""
+
+import argparse
+import pathlib
+import re
+import shutil
+import sys
+
+# Matches ${{ values.name }} with any spacing, which is Backstage's syntax.
+PLACEHOLDER = re.compile(r"\$\{\{\s*values\.([a-zA-Z0-9_]+)\s*\}\}")
+
+# Rendered as literal text, never substituted: Helm and GitHub Actions use the same braces, and
+# eating their expressions would produce a chart that silently loses its templating.
+BINARY_SUFFIXES = {".jar", ".png", ".jpg", ".gif", ".ico"}
+
+
+def render(text: str, values: dict) -> str:
+    def replace(match):
+        key = match.group(1)
+        if key not in values:
+            raise SystemExit(f"template needs a value for '{key}' and none was given")
+        return str(values[key])
+
+    return PLACEHOLDER.sub(replace, text)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("template")
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--owner", required=True)
+    parser.add_argument("--port", default="8080")
+    parser.add_argument("--out", required=True)
+    args = parser.parse_args()
+
+    if not re.fullmatch(r"[a-z][a-z0-9-]{2,39}", args.name):
+        return fail("name must be lowercase-kebab, 3-40 chars — it becomes a Kubernetes name")
+
+    root = pathlib.Path(__file__).resolve().parent.parent
+    skeleton = root / "templates" / args.template / "skeleton"
+    if not skeleton.is_dir():
+        return fail(f"no template called '{args.template}'")
+
+    target = pathlib.Path(args.out) / args.name
+    if target.exists():
+        shutil.rmtree(target)
+
+    values = {"name": args.name, "owner": args.owner, "port": args.port}
+    written = 0
+
+    for source in skeleton.rglob("*"):
+        if source.is_dir():
+            continue
+        relative = source.relative_to(skeleton)
+        destination = target / render(str(relative), values)
+        destination.parent.mkdir(parents=True, exist_ok=True)
+
+        if source.suffix in BINARY_SUFFIXES:
+            shutil.copy2(source, destination)
+        else:
+            destination.write_text(
+                render(source.read_text(encoding="utf-8"), values), encoding="utf-8")
+        written += 1
+
+    print(f"generated {args.name} -> {target} ({written} files)")
+    print("  build it:  mvn -q package   (nothing should need editing first)")
+    return 0
+
+
+def fail(message: str) -> int:
+    print(f"error: {message}", file=sys.stderr)
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

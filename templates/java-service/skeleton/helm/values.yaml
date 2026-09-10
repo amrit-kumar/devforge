@@ -1,0 +1,11 @@
+replicaCount: 2
+image:
+  repository: ${{ values.name }}
+  tag: "0.1.0"
+service:
+  port: ${{ values.port }}
+management:
+  port: 9090
+resources:
+  requests: { cpu: 100m, memory: 256Mi }
+  limits: { memory: 512Mi }
