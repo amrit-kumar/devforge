@@ -107,9 +107,9 @@ hosted Argo CD→self-hosted in kind.
 |---|---|---|---|
 | DF-01 | Service catalog — register and discover services | ⏳ planned | |
 | DF-02 | Spring service template | ✅ done | **generated, built and ran unedited** |
-| DF-03 | Repository creation — generate repo structure | ⏳ planned | |
+| DF-03 | Repository structure generation | ✅ done | 9 files from one command |
 | DF-04 | Standard Dockerfile — multi-stage, non-root | ✅ done | in every generated service |
-| DF-05 | CI pipeline generator — build, test, security checks | ⏳ planned | |
+| DF-05 | CI pipeline with Trivy scanning | ✅ done | `exit-code: 1` on HIGH/CRITICAL |
 | DF-06 | Kubernetes manifests — deployment, service, config | ⏳ planned | |
 | DF-07 | Helm chart with three probes | ✅ done | `helm lint` clean |
 | DF-08 | OpenTofu modules — infrastructure provisioning | ⏳ planned | |
