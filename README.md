@@ -262,9 +262,9 @@ them, which is an operator decision, not something a scaffolder should assume.
 
 | ADR | Decision | Status |
 |---|---|---|
-| ADR-0001 | Backstage rather than a bespoke portal | written with DF-01 |
-| ADR-0002 | Automated tests deferred; verification by scaffolding and deploying | written with DF-01 |
-| ADR-0003 | OpenTofu over Terraform; kind over EKS | written with DF-08 |
+| ADR-0001 | Backstage rather than a bespoke portal | to be written with DF-01 |
+| [ADR-0002](docs/adr/ADR-0002-testing-deferred.md) | Automated tests deferred; verification by generating and running | decided 2026-09-09, written 2026-09-13 |
+| ADR-0003 | OpenTofu over Terraform; kind over EKS | to be written with DF-08 |
 
 ## Conventions
 
