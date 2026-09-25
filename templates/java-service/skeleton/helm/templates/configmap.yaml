@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Chart.Name }}-config
+  labels: { app: {{ .Chart.Name }} }
+# Each entry becomes an environment variable in the container, which Spring Boot's relaxed binding maps onto properties:
+# SERVICE_ENVIRONMENT sets service.environment. Plain configuration only - secrets have no place in a ConfigMap.
+data:
+  {{- range $key, $value := .Values.config }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 6 of 20 features working** (DF-02 … DF-05, DF-07, DF-19). The golden path is verified by
+> **Status: 7 of 20 features working** (DF-02 … DF-07, DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -110,7 +110,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-03 | Repository structure generation | ✅ done | 9 files from one command |
 | DF-04 | Standard Dockerfile — multi-stage, non-root | ✅ done | in every generated service |
 | DF-05 | CI pipeline with Trivy scanning | ✅ done | `exit-code: 1` on HIGH/CRITICAL |
-| DF-06 | Kubernetes manifests — deployment, service, config | ⏳ planned | |
+| DF-06 | Kubernetes manifests — deployment, service, config | ✅ done | **deployed to kind; a config-only change rolled the pods** |
 | DF-07 | Helm chart with three probes | ✅ done | `helm lint` clean |
 | DF-08 | OpenTofu modules — infrastructure provisioning | ⏳ planned | |
 | DF-09 | Environment provisioning — dev/test/prod abstraction | ⏳ planned | |
@@ -185,8 +185,8 @@ devforge/
 
 ## Local setup
 
-**Prerequisites** — Node 22+, Java 21, Docker Desktop, `kind`, `kubectl`, `helm`. The last three are
-not installed on this machine yet and land with DF-06.
+**Prerequisites** — Java 21, Docker Desktop, and `kubectl` pointed at a local cluster (kind here). Helm runs from
+the `alpine/helm:4.3.0` image rather than being installed. Node 22+ arrives with the portal (DF-01).
 
 Exact commands arrive with DF-01. The shape will be:
 
@@ -203,6 +203,21 @@ cd portal && yarn dev
 | Backstage portal | http://localhost:3000 |
 | Argo CD | http://localhost:8090 |
 | Grafana | http://localhost:3001 |
+
+**Deploying a generated service (DF-06).** Build its image, load it into the kind node, render the chart and apply it:
+
+```bash
+python scaffolder/scaffold.py java-service --name payments-api --owner payments-team --out ./generated
+docker build -t payments-api:0.1.0 generated/payments-api
+docker save payments-api:0.1.0 | docker exec -i fincore-control-plane ctr -n k8s.io images import -
+docker run --rm -v "$PWD/generated/payments-api/helm:/chart" alpine/helm:4.3.0 template payments-api /chart > payments-api.yaml
+kubectl create namespace devforge-demo
+kubectl apply -n devforge-demo -f payments-api.yaml
+```
+
+`fincore-control-plane` is this machine's kind node; `docker save | ctr import` is what `kind load` does, for a machine
+without the kind CLI. The chart holds a Deployment with three probes, a Service exposing only the application port,
+and a ConfigMap whose hash is on the pod template, so a config-only change rolls the pods.
 
 ## Demo credentials
 
@@ -221,9 +236,9 @@ scaffolder and catalog APIs are Backstage's own; any DevForge-specific backend p
 ## Verification approach
 
 **Automated tests are deferred** — see `docs/adr/ADR-0002-testing-deferred.md`. Verification here is
-unusually concrete: scaffold a service from the portal, build it, run it, deploy it to kind, and
-confirm Argo CD reports it synced. A template that produces something that does not build is a failed
-feature.
+unusually concrete: generate a service, build it, run it and deploy it to kind. Scaffolding from the
+portal (DF-01) and an Argo CD sync (DF-10) join the check once they exist. A template that produces something that
+does not build is a failed feature.
 
 ## Golden path proof
 
@@ -236,13 +251,13 @@ Nothing edited in between. That is the whole test — a template whose output ne
 snippet, not a golden path.
 
 ```
-generated payments-api -> generated/payments-api (9 files)
+generated payments-api -> generated/payments-api (11 files)
 BUILD SUCCESS
 
-GET /                : {"owner":"payments-team","service":"payments-api"}
+GET /                : {"environment":"local","owner":"payments-team","service":"payments-api"}
 readiness (9090)     : UP
 liveness  (9090)     : UP
-prometheus lines     : 203
+prometheus lines     : 202
 /actuator on :8080   : 404      <- management port split is real, not just documented
 helm lint            : clean
 ```

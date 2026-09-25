@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ .Chart.Name }}
+  labels: { app: {{ .Chart.Name }} }
+spec:
+  selector: { app: {{ .Chart.Name }} }
+  # Only the application port. Actuator stays on the pod's management port, reachable by probes and by scrapers that
+  # address pods directly, but never routed through the Service.
+  ports:
+    - { name: http, port: {{ .Values.service.port }}, targetPort: http }

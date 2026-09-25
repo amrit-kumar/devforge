@@ -6,6 +6,9 @@ server:
 
 spring.application.name: ${{ values.name }}
 
+# Where this instance runs: local unless a deployment says otherwise. The chart's ConfigMap sets SERVICE_ENVIRONMENT.
+service.environment: local
+
 management:
   # Actuator on its own port, unpublished outside the cluster. Probes and scraping reach it; the
   # internet does not - a network boundary rather than an auth rule on a shared port.

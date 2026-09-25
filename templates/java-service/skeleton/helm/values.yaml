@@ -9,3 +9,6 @@ management:
 resources:
   requests: { cpu: 100m, memory: 256Mi }
   limits: { memory: 512Mi }
+# Plain configuration, handed to the container as environment variables through a ConfigMap. Secrets never go here.
+config:
+  SERVICE_ENVIRONMENT: dev

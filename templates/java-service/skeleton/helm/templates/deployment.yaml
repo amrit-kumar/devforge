@@ -9,11 +9,17 @@ spec:
   template:
     metadata:
       labels: { app: {{ .Chart.Name }} }
+      annotations:
+        # Environment variables are read once, when a container starts. Hashing the ConfigMap into the pod template
+        # means a config-only change still rolls the pods instead of leaving them on the old values.
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       terminationGracePeriodSeconds: 40
       containers:
         - name: {{ .Chart.Name }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          envFrom:
+            - configMapRef: { name: {{ .Chart.Name }}-config }
           ports:
             - { name: http, containerPort: {{ .Values.service.port }} }
             - { name: management, containerPort: {{ .Values.management.port }} }
