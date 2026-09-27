@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 7 of 20 features working** (DF-02 … DF-07, DF-19). The golden path is verified by
+> **Status: 8 of 20 features working** (DF-02 … DF-07, DF-12, DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -116,7 +116,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-09 | Environment provisioning — dev/test/prod abstraction | ⏳ planned | |
 | DF-10 | GitOps deployment — Argo CD workflow | ⏳ planned | |
 | DF-11 | Secret management — Vault / Secrets Manager integration | ⏳ planned | |
-| DF-12 | Observability bootstrap — OTel enabled automatically | ⏳ planned | |
+| DF-12 | Observability bootstrap — OTel enabled automatically | ✅ done | **a generated service's traces in Jaeger, with nothing configured** |
 | DF-13 | Grafana dashboard generation — default service dashboard | ⏳ planned | |
 | DF-14 | Security scanning — SAST, dependency, container | ⏳ planned | |
 | DF-15 | Policy-as-code — enforce organisational rules | ⏳ planned | |
@@ -257,14 +257,19 @@ BUILD SUCCESS
 GET /                : {"environment":"local","owner":"payments-team","service":"payments-api"}
 readiness (9090)     : UP
 liveness  (9090)     : UP
-prometheus lines     : 202
+prometheus lines     : 195
 /actuator on :8080   : 404      <- management port split is real, not just documented
+traces in Jaeger     : http get /
 helm lint            : clean
 ```
 
 Every generated service gets a non-root container, graceful shutdown, three *distinct* probes and
 Trivy scanning at `exit-code: 1` — **not as opt-ins**. A standard nobody has to remember is the only
 kind that holds across an estate.
+
+Traces are on from the first run as well (DF-12): OTLP to `localhost:4318` unless `OTLP_TRACES_ENDPOINT` points
+elsewhere, every request sampled until an environment turns that down, and metrics left to Prometheus scraping
+rather than pushed a second time.
 
 Repository publishing is deliberately not wired up: it needs credentials and the authority to use
 them, which is an operator decision, not something a scaffolder should assume.
