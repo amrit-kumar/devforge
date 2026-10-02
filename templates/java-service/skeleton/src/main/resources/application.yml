@@ -22,3 +22,7 @@ management:
   # Metrics are scraped from /actuator/prometheus. Pushing them over OTLP as well would double them, and a trace-only
   # backend such as Jaeger rejects them on every export.
   otlp.metrics.export.enabled: false
+  # Every metric tagged with the service's name, which is what the generated dashboard filters on (DF-13), and
+  # histogram buckets for request timings, without which its p95 panel has nothing to compute from.
+  metrics.tags.application: ${spring.application.name}
+  metrics.distribution.percentiles-histogram.http.server.requests: true

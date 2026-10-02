@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 8 of 20 features working** (DF-02 … DF-07, DF-12, DF-19). The golden path is verified by
+> **Status: 9 of 20 features working** (DF-02 … DF-07, DF-12, DF-13, DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -117,7 +117,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-10 | GitOps deployment — Argo CD workflow | ⏳ planned | |
 | DF-11 | Secret management — Vault / Secrets Manager integration | ⏳ planned | |
 | DF-12 | Observability bootstrap — OTel enabled automatically | ✅ done | **a generated service's traces in Jaeger, with nothing configured** |
-| DF-13 | Grafana dashboard generation — default service dashboard | ⏳ planned | |
+| DF-13 | Grafana dashboard generation — default service dashboard | ✅ done | **generated with the service; Grafana loads it and all 4 panels show its data** |
 | DF-14 | Security scanning — SAST, dependency, container | ⏳ planned | |
 | DF-15 | Policy-as-code — enforce organisational rules | ⏳ planned | |
 | DF-16 | Developer scorecard — coverage, docs, vulns, SLO status | ⏳ planned | |
@@ -251,7 +251,7 @@ Nothing edited in between. That is the whole test — a template whose output ne
 snippet, not a golden path.
 
 ```
-generated payments-api -> generated/payments-api (11 files)
+generated payments-api -> generated/payments-api (12 files)
 BUILD SUCCESS
 
 GET /                : {"environment":"local","owner":"payments-team","service":"payments-api"}
@@ -270,6 +270,11 @@ kind that holds across an estate.
 Traces are on from the first run as well (DF-12): OTLP to `localhost:4318` unless `OTLP_TRACES_ENDPOINT` points
 elsewhere, every request sampled until an environment turns that down, and metrics left to Prometheus scraping
 rather than pushed a second time.
+
+And a Grafana dashboard comes with it (DF-13): `observability/dashboard.json` - requests per second by route, server
+errors, p95 latency and heap - with every query filtered by the service's `application` tag, which the generated
+configuration adds to every metric along with the request histograms the p95 panel needs. Point Grafana's file
+provisioning at that directory, with a Prometheus datasource whose uid is `prometheus`, and it is there.
 
 Repository publishing is deliberately not wired up: it needs credentials and the authority to use
 them, which is an operator decision, not something a scaffolder should assume.
