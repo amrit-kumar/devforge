@@ -67,8 +67,11 @@ def main() -> int:
         if source.suffix in BINARY_SUFFIXES:
             shutil.copy2(source, destination)
         else:
+            # LF whatever the platform. Text mode on Windows would write CRLF, and a chart rendered from CRLF templates
+            # comes out with mixed line endings that conftest reads as its first document only - so every rule after
+            # the first manifest passed without being checked.
             destination.write_text(
-                render(source.read_text(encoding="utf-8"), values), encoding="utf-8")
+                render(source.read_text(encoding="utf-8"), values), encoding="utf-8", newline="\n")
         written += 1
 
     print(f"generated {args.name} -> {target} ({written} files)")
