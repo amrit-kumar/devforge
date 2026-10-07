@@ -8,8 +8,9 @@ RUN mvn -B -q package -DskipTests
 FROM eclipse-temurin:21-jre-alpine
 WORKDIR /app
 # Non-root by default. A generated service running as root is a decision nobody made.
-RUN addgroup -S app && adduser -S app -G app
-USER app
-COPY --from=build --chown=app:app /build/target/*.jar app.jar
+RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app
+# By number, not by name: Kubernetes can only verify runAsNonRoot against a numeric user (DF-15).
+USER 10001
+COPY --from=build --chown=10001:10001 /build/target/*.jar app.jar
 EXPOSE ${{ values.port }} 9090
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]

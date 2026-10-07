@@ -74,6 +74,14 @@ def main() -> int:
                 render(source.read_text(encoding="utf-8"), values), encoding="utf-8", newline="\n")
         written += 1
 
+    # The platform's policies travel with every generated service (DF-15), so its CI checks exactly the rules the
+    # platform enforces rather than a copy someone has to remember to update.
+    for rule in sorted((root / "policies").glob("*.rego")):
+        destination = target / "policy" / rule.name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(rule, destination)
+        written += 1
+
     print(f"generated {args.name} -> {target} ({written} files)")
     print("  build it:  mvn -q package   (nothing should need editing first)")
     return 0

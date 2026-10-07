@@ -20,3 +20,10 @@ jobs:
           image-ref: ${{ values.name }}:ci
           severity: HIGH,CRITICAL
           exit-code: '1'
+
+      # The platform's rules (DF-15), checked on the rendered chart before anything is applied anywhere. policy/ was
+      # copied in from the platform when this service was generated.
+      - name: Check manifests against platform policy
+        run: |
+          docker run --rm -v "$PWD/helm:/chart" alpine/helm:4.3.0 template ${{ values.name }} /chart > manifests.yaml
+          docker run --rm -v "$PWD:/project" -w /project openpolicyagent/conftest:v0.70.0 test --policy policy manifests.yaml

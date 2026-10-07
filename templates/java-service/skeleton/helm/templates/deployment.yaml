@@ -15,6 +15,12 @@ spec:
         checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
     spec:
       terminationGracePeriodSeconds: 40
+      # The kubelet refuses to start the container as root. The image's user is numeric (the Dockerfile's USER 10001):
+      # a user given by name cannot be checked, and the kubelet would refuse to start the pod at all.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
       containers:
         - name: {{ .Chart.Name }}
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"

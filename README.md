@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 9 of 20 features working** (DF-02 … DF-07, DF-12, DF-13, DF-19). The golden path is verified by
+> **Status: 10 of 20 features working** (DF-02 … DF-07, DF-12, DF-13, DF-15, DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -119,7 +119,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-12 | Observability bootstrap — OTel enabled automatically | ✅ done | **a generated service's traces in Jaeger, with nothing configured** |
 | DF-13 | Grafana dashboard generation — default service dashboard | ✅ done | **generated with the service; Grafana loads it and all 4 panels show its data** |
 | DF-14 | Security scanning — SAST, dependency, container | ⏳ planned | |
-| DF-15 | Policy-as-code — enforce organisational rules | ⏳ planned | |
+| DF-15 | Policy-as-code — enforce organisational rules | ✅ done | **generated chart passes; 5 planted violations fail with reasons; pod runs as uid 10001** |
 | DF-16 | Developer scorecard — coverage, docs, vulns, SLO status | ⏳ planned | |
 | DF-17 | RBAC — platform permissions | ⏳ planned | |
 | DF-18 | Deployment strategies — rolling, blue-green, canary | ⏳ planned | |
@@ -251,7 +251,7 @@ Nothing edited in between. That is the whole test — a template whose output ne
 snippet, not a golden path.
 
 ```
-generated payments-api -> generated/payments-api (12 files)
+generated payments-api -> generated/payments-api (13 files)
 BUILD SUCCESS
 
 GET /                : {"environment":"local","owner":"payments-team","service":"payments-api"}
@@ -275,6 +275,11 @@ And a Grafana dashboard comes with it (DF-13): `observability/dashboard.json` - 
 errors, p95 latency and heap - with every query filtered by the service's `application` tag, which the generated
 configuration adds to every metric along with the request histograms the p95 panel needs. Point Grafana's file
 provisioning at that directory, with a Prometheus datasource whose uid is `prometheus`, and it is there.
+
+The platform's rules travel with every service too (DF-15). `policies/*.rego` is copied into the generated `policy/`
+directory, and the generated CI renders the chart and runs conftest against it: probes, a memory request and limit,
+a pinned image, `runAsNonRoot`, and no `LoadBalancer` or `NodePort` Services. The image runs as uid 10001 and the chart
+says so, which is what lets Kubernetes enforce non-root instead of trusting a user name.
 
 Repository publishing is deliberately not wired up: it needs credentials and the authority to use
 them, which is an operator decision, not something a scaffolder should assume.
