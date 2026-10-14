@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 10 of 20 features working** (DF-02 … DF-07, DF-12, DF-13, DF-15, DF-19). The golden path is verified by
+> **Status: 11 of 20 features working** (DF-02 … DF-08, DF-12, DF-13, DF-15, DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -112,7 +112,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-05 | CI pipeline with Trivy scanning | ✅ done | `exit-code: 1` on HIGH/CRITICAL |
 | DF-06 | Kubernetes manifests — deployment, service, config | ✅ done | **deployed to kind; a config-only change rolled the pods** |
 | DF-07 | Helm chart with three probes | ✅ done | `helm lint` clean |
-| DF-08 | OpenTofu modules — infrastructure provisioning | ⏳ planned | |
+| DF-08 | OpenTofu modules — infrastructure provisioning | ✅ done | **applied to kind: namespace, quota and defaults; the quota refused a fourth pod; destroy removed it all** |
 | DF-09 | Environment provisioning — dev/test/prod abstraction | ⏳ planned | |
 | DF-10 | GitOps deployment — Argo CD workflow | ⏳ planned | |
 | DF-11 | Secret management — Vault / Secrets Manager integration | ⏳ planned | |
@@ -185,8 +185,9 @@ devforge/
 
 ## Local setup
 
-**Prerequisites** — Java 21, Docker Desktop, and `kubectl` pointed at a local cluster (kind here). Helm runs from
-the `alpine/helm:4.3.0` image rather than being installed. Node 22+ arrives with the portal (DF-01).
+**Prerequisites** — Java 21, Docker Desktop, and `kubectl` pointed at a local cluster (kind here). Helm and OpenTofu run
+from their images (`alpine/helm:4.3.0`, `ghcr.io/opentofu/opentofu:1.12.6`) rather than being installed. Node 22+ arrives
+with the portal (DF-01).
 
 Exact commands arrive with DF-01. The shape will be:
 
@@ -218,6 +219,25 @@ kubectl apply -n devforge-demo -f payments-api.yaml
 `fincore-control-plane` is this machine's kind node; `docker save | ctr import` is what `kind load` does, for a machine
 without the kind CLI. The chart holds a Deployment with three probes, a Service exposing only the application port,
 and a ConfigMap whose hash is on the pod template, so a config-only change rolls the pods.
+
+**Provisioning its environment (DF-08).** OpenTofu runs on the kind network so it reaches the API server by container
+name, which takes a copy of the kubeconfig using that name - kept outside the repository, since it holds the cluster's
+admin credentials:
+
+```bash
+kubectl config view --minify --raw --context kind-fincore | sed -E 's#server: https://127\.0\.0\.1:[0-9]+#server: https://fincore-control-plane:6443#' > ~/kubeconfig-kind
+```
+
+```bash
+docker run --rm --network kind -v "$PWD/infra/opentofu:/work" -w /work -v "$HOME/kubeconfig-kind:/kubeconfig:ro" -e KUBE_CONFIG_PATH=/kubeconfig ghcr.io/opentofu/opentofu:1.12.6 init
+```
+
+```bash
+docker run --rm --network kind -v "$PWD/infra/opentofu:/work" -w /work -v "$HOME/kubeconfig-kind:/kubeconfig:ro" -e KUBE_CONFIG_PATH=/kubeconfig ghcr.io/opentofu/opentofu:1.12.6 apply -var-file=examples/payments-api-dev.tfvars
+```
+
+That creates the `payments-api-dev` namespace with its quota and container defaults. Apply the chart into it with
+`kubectl apply -n payments-api-dev -f payments-api.yaml`; `destroy` with the same var file removes the lot.
 
 ## Demo credentials
 
@@ -294,7 +314,7 @@ them, which is an operator decision, not something a scaffolder should assume.
 |---|---|---|
 | ADR-0001 | Backstage rather than a bespoke portal | to be written with DF-01 |
 | [ADR-0002](docs/adr/ADR-0002-testing-deferred.md) | Automated tests deferred; verification by generating and running | decided 2026-09-09, written 2026-09-13 |
-| ADR-0003 | OpenTofu over Terraform; kind over EKS | to be written with DF-08 |
+| [ADR-0003](docs/adr/ADR-0003-opentofu-and-kind.md) | OpenTofu over Terraform; kind over EKS | decided 2026-09-14 |
 
 ## Conventions
 
