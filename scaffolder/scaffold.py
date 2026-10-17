@@ -58,9 +58,11 @@ def main() -> int:
     written = 0
 
     for source in skeleton.rglob("*"):
-        if source.is_dir():
-            continue
         relative = source.relative_to(skeleton)
+        # Build output is not template. An IDE building the skeleton leaves target/ behind (gitignored, so nobody sees
+        # it), and without this every generated service would carry a copy.
+        if source.is_dir() or "target" in relative.parts:
+            continue
         destination = target / render(str(relative), values)
         destination.parent.mkdir(parents=True, exist_ok=True)
 
