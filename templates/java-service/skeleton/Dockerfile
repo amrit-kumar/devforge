@@ -6,6 +6,9 @@ COPY src ./src
 RUN mvn -B -q package -DskipTests
 
 FROM eclipse-temurin:21-jre-alpine
+# The security fixes Alpine has published since this base was last rebuilt. Without them the image scan (DF-14) fails on
+# packages that already have a fix.
+RUN apk upgrade --no-cache
 WORKDIR /app
 # Non-root by default. A generated service running as root is a decision nobody made.
 RUN addgroup -S -g 10001 app && adduser -S -u 10001 -G app app

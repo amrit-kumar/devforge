@@ -14,12 +14,10 @@ jobs:
       # nobody has to remember is the only kind that holds across an estate.
       - name: Build image
         run: docker build -t ${{ values.name }}:ci .
+      # Scans are split by who fixes the finding (DF-14): this one covers the base image's OS packages, fixed by moving the
+      # base; the dependency scan below covers the libraries in the jar, fixed in the pom. One pinned Trivy for all of it.
       - name: Scan image
-        uses: aquasecurity/trivy-action@master
-        with:
-          image-ref: ${{ values.name }}:ci
-          severity: HIGH,CRITICAL
-          exit-code: '1'
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.74.0 image --pkg-types os --severity HIGH,CRITICAL --exit-code 1 ${{ values.name }}:ci
 
       # The platform's rules (DF-15), checked on the rendered chart before anything is applied anywhere. policy/ was
       # copied in from the platform when this service was generated.
@@ -27,3 +25,18 @@ jobs:
         run: |
           docker run --rm -v "$PWD/helm:/chart" alpine/helm:4.3.0 template ${{ values.name }} /chart > manifests.yaml
           docker run --rm -v "$PWD:/project" -w /project openpolicyagent/conftest:v0.70.0 test --policy policy manifests.yaml
+
+      # The libraries as shipped: rootfs reads the jars inside the built artifact, so test-scope dependencies don't count
+      # and nothing has to be resolved against Maven Central.
+      - name: Scan dependencies
+        run: docker run --rm -v "$PWD/target:/target" aquasec/trivy:0.74.0 rootfs --scanners vuln --severity HIGH,CRITICAL --exit-code 1 /target
+      # Any severity. --offline-scan keeps this to the files themselves; without it Trivy resolves the pom just to list packages.
+      - name: Scan for secrets
+        run: docker run --rm -v "$PWD:/project" -w /project aquasec/trivy:0.74.0 fs --scanners secret --offline-scan --exit-code 1 .
+      - name: Static analysis
+        run: docker run --rm -v "$PWD:/src" -w /src semgrep/semgrep:1.176.1 semgrep scan --config p/java --error --metrics=off src
+      # Kept with the run, so "are we affected?" is a lookup when the next CVE lands, not a rebuild.
+      - name: Software bill of materials
+        run: docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD:/out" aquasec/trivy:0.74.0 image --format cyclonedx --output /out/sbom.cdx.json ${{ values.name }}:ci
+      - uses: actions/upload-artifact@v4
+        with: { name: sbom, path: sbom.cdx.json }

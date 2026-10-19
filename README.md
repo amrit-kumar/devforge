@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 11 of 20 features working** (DF-02 … DF-08, DF-12, DF-13, DF-15, DF-19). The golden path is verified by
+> **Status: 12 of 20 features working** (DF-02 … DF-08, DF-12 … DF-15, DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -62,7 +62,7 @@ flowchart TB
     Scaffold --> Tofu[OpenTofu modules]
     Scaffold --> Obs[Observability bootstrap<br/>OTel + Grafana dashboard]
 
-    CI --> Scan[Security scanning<br/>Trivy · dependency · SBOM]
+    CI --> Scan[Security scanning<br/>Trivy · Semgrep · SBOM]
     Helm --> Argo[Argo CD<br/>GitOps]
     Tofu --> Argo
     Argo --> K8s[(kind cluster)]
@@ -93,6 +93,7 @@ shows which services actually meet the standard.
 | OpenTofu | Infrastructure as code, MPL-2.0 — replaces Terraform, no Terraform Cloud |
 | GitHub Actions | CI, free for public repositories |
 | Trivy | Container and dependency scanning, free |
+| Semgrep | Static analysis (SAST) with its registry's Java rules, free |
 | CycloneDX | SBOM generation |
 | OpenTelemetry + Grafana | The observability the templates bootstrap automatically |
 
@@ -109,7 +110,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-02 | Spring service template | ✅ done | **generated, built and ran unedited** |
 | DF-03 | Repository structure generation | ✅ done | 9 files from one command |
 | DF-04 | Standard Dockerfile — multi-stage, non-root | ✅ done | in every generated service |
-| DF-05 | CI pipeline with Trivy scanning | ✅ done | `exit-code: 1` on HIGH/CRITICAL |
+| DF-05 | CI pipeline with Trivy scanning | ✅ done | `--exit-code 1` on HIGH/CRITICAL |
 | DF-06 | Kubernetes manifests — deployment, service, config | ✅ done | **deployed to kind; a config-only change rolled the pods** |
 | DF-07 | Helm chart with three probes | ✅ done | `helm lint` clean |
 | DF-08 | OpenTofu modules — infrastructure provisioning | ✅ done | **applied to kind: namespace, quota and defaults; the quota refused a fourth pod; destroy removed it all** |
@@ -118,7 +119,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-11 | Secret management — Vault / Secrets Manager integration | ⏳ planned | |
 | DF-12 | Observability bootstrap — OTel enabled automatically | ✅ done | **a generated service's traces in Jaeger, with nothing configured** |
 | DF-13 | Grafana dashboard generation — default service dashboard | ✅ done | **generated with the service; Grafana loads it and all 4 panels show its data** |
-| DF-14 | Security scanning — SAST, dependency, container | ⏳ planned | |
+| DF-14 | Security scanning — SAST, dependency, container | ✅ done | **golden path passes all four scans; one planted problem each fails the image, dependency, secret and code scans** |
 | DF-15 | Policy-as-code — enforce organisational rules | ✅ done | **generated chart passes; 5 planted violations fail with reasons; pod runs as uid 10001** |
 | DF-16 | Developer scorecard — coverage, docs, vulns, SLO status | ⏳ planned | |
 | DF-17 | RBAC — platform permissions | ⏳ planned | |
@@ -284,7 +285,7 @@ helm lint            : clean
 ```
 
 Every generated service gets a non-root container, graceful shutdown, three *distinct* probes and
-Trivy scanning at `exit-code: 1` — **not as opt-ins**. A standard nobody has to remember is the only
+Trivy scanning at `--exit-code 1` — **not as opt-ins**. A standard nobody has to remember is the only
 kind that holds across an estate.
 
 Traces are on from the first run as well (DF-12): OTLP to `localhost:4318` unless `OTLP_TRACES_ENDPOINT` points
@@ -300,6 +301,13 @@ The platform's rules travel with every service too (DF-15). `policies/*.rego` is
 directory, and the generated CI renders the chart and runs conftest against it: probes, a memory request and limit,
 a pinned image, `runAsNonRoot`, and no `LoadBalancer` or `NodePort` Services. The image runs as uid 10001 and the chart
 says so, which is what lets Kubernetes enforce non-root instead of trusting a user name.
+
+Scanning is four checks, and a finding in any of them fails the build (DF-14): Trivy on the image's OS packages and,
+separately, on the libraries inside the built jar - split so each finding lands with whoever fixes it - Trivy's secret
+scanner on the source tree, and Semgrep's Java rules on the code. A CycloneDX bill of materials is kept with every run.
+The golden path had to pass them first: Boot 4.1.1 manages Tomcat 11.0.24, which carries three critical CVEs, so the
+template pins 11.0.25; and the image runs `apk upgrade`, because its base lagged behind OpenSSL and libexpat fixes Alpine
+had already published.
 
 Repository publishing is deliberately not wired up: it needs credentials and the authority to use
 them, which is an operator decision, not something a scaffolder should assume.
