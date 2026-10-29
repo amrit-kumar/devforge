@@ -1,0 +1,9 @@
+# prod: a third replica, more room per pod, and one request in ten traced - enough to see patterns without paying for
+# every span. The prod namespace's quota, provisioned by DevForge (infra/opentofu), is sized for exactly this.
+replicaCount: 3
+resources:
+  requests: { cpu: 250m, memory: 512Mi }
+  limits: { memory: 1Gi }
+config:
+  SERVICE_ENVIRONMENT: prod
+  TRACING_SAMPLING_PROBABILITY: "0.1"

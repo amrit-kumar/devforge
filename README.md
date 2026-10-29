@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 12 of 20 features working** (DF-02 … DF-08, DF-12 … DF-15, DF-19). The golden path is verified by
+> **Status: 13 of 20 features working** (DF-02 … DF-09, DF-12 … DF-15, DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -114,7 +114,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-06 | Kubernetes manifests — deployment, service, config | ✅ done | **deployed to kind; a config-only change rolled the pods** |
 | DF-07 | Helm chart with three probes | ✅ done | `helm lint` clean |
 | DF-08 | OpenTofu modules — infrastructure provisioning | ✅ done | **applied to kind: namespace, quota and defaults; the quota refused a fourth pod; destroy removed it all** |
-| DF-09 | Environment provisioning — dev/test/prod abstraction | ⏳ planned | |
+| DF-09 | Environment provisioning — dev/test/prod abstraction | ✅ done | **dev, test and prod side by side on kind from one chart and one module; prod's values refused in dev's workspace** |
 | DF-10 | GitOps deployment — Argo CD workflow | ⏳ planned | |
 | DF-11 | Secret management — Vault / Secrets Manager integration | ⏳ planned | |
 | DF-12 | Observability bootstrap — OTel enabled automatically | ✅ done | **a generated service's traces in Jaeger, with nothing configured** |
@@ -230,15 +230,47 @@ kubectl config view --minify --raw --context kind-fincore | sed -E 's#server: ht
 ```
 
 ```bash
-docker run --rm --network kind -v "$PWD/infra/opentofu:/work" -w /work -v "$HOME/kubeconfig-kind:/kubeconfig:ro" -e KUBE_CONFIG_PATH=/kubeconfig ghcr.io/opentofu/opentofu:1.12.6 init
+tofu() { docker run --rm -it --network kind -v "$PWD/infra/opentofu:/work" -w /work -v "$HOME/kubeconfig-kind:/kubeconfig:ro" -e KUBE_CONFIG_PATH=/kubeconfig ghcr.io/opentofu/opentofu:1.12.6 "$@"; }
 ```
 
 ```bash
-docker run --rm --network kind -v "$PWD/infra/opentofu:/work" -w /work -v "$HOME/kubeconfig-kind:/kubeconfig:ro" -e KUBE_CONFIG_PATH=/kubeconfig ghcr.io/opentofu/opentofu:1.12.6 apply -var-file=examples/payments-api-dev.tfvars
+tofu init
+```
+
+```bash
+tofu workspace select -or-create=true payments-api-dev
+```
+
+```bash
+tofu apply -var-file=examples/payments-api-dev.tfvars
 ```
 
 That creates the `payments-api-dev` namespace with its quota and container defaults. Apply the chart into it with
 `kubectl apply -n payments-api-dev -f payments-api.yaml`; `destroy` with the same var file removes the lot.
+
+**Environments (DF-09).** dev, test and prod are one chart and one module with different values: `helm/values-<env>.yaml`
+in the service, `infra/opentofu/examples/<service>-<env>.tfvars` here, and one OpenTofu workspace per service
+environment, so each keeps its own state. prod runs three replicas at 250m / 512Mi with a 1Gi limit and traces one request
+in ten; dev and test run the chart's defaults under their own names. For test, the same steps with `test` for `dev`:
+
+```bash
+tofu workspace select -or-create=true payments-api-test
+```
+
+```bash
+tofu apply -var-file=examples/payments-api-test.tfvars
+```
+
+```bash
+docker run --rm -v "$PWD/generated/payments-api/helm:/chart" alpine/helm:4.3.0 template payments-api /chart -f /chart/values-test.yaml > payments-api-test.yaml
+```
+
+```bash
+kubectl apply -n payments-api-test -f payments-api-test.yaml
+```
+
+Applying one environment's variables in another's workspace fails at the plan - the workspace must be named
+`<service>-<environment>` - so a slip cannot replace dev's namespace with prod's.
 
 ## Demo credentials
 
@@ -272,7 +304,7 @@ Nothing edited in between. That is the whole test — a template whose output ne
 snippet, not a golden path.
 
 ```
-generated payments-api -> generated/payments-api (13 files)
+generated payments-api -> generated/payments-api (16 files)
 BUILD SUCCESS
 
 GET /                : {"environment":"local","owner":"payments-team","service":"payments-api"}

@@ -1,0 +1,3 @@
+# test: dev's shape, under its own name and in its own namespace.
+config:
+  SERVICE_ENVIRONMENT: test

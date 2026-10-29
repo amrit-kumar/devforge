@@ -1,0 +1,3 @@
+# dev: the chart's defaults, every request traced.
+config:
+  SERVICE_ENVIRONMENT: dev

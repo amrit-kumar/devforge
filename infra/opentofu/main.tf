@@ -1,6 +1,8 @@
-# Provisions the supporting infrastructure for a service's environment (DF-08).
+# Provisions the supporting infrastructure for a service's environment (DF-08). Each service environment is its own
+# workspace, and so has its own state (DF-09):
 #
 #   tofu init
+#   tofu workspace select -or-create=true payments-api-dev
 #   tofu apply -var-file=examples/payments-api-dev.tfvars
 #
 # The Kubernetes provider reads KUBE_CONFIG_PATH (and KUBE_CTX) from the environment, so the same configuration applies
@@ -43,4 +45,11 @@ module "environment" {
 
 output "namespace" {
   value = module.environment.namespace
+
+  # One environment's variables applied in another's workspace would replace that environment's namespace, and everything
+  # running in it. A mismatch fails the plan, so nothing is applied.
+  precondition {
+    condition     = terraform.workspace == "${var.service}-${var.environment}"
+    error_message = "Workspace ${terraform.workspace} is not ${var.service}-${var.environment}. Run: tofu workspace select -or-create=true ${var.service}-${var.environment}"
+  }
 }
