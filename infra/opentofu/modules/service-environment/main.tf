@@ -94,6 +94,59 @@ resource "kubernetes_limit_range_v1" "this" {
   }
 }
 
+# What the owning team may do here (DF-17). In dev and test it deploys directly. In prod it sees everything it runs - pods,
+# logs, events - but changes arrive through the platform's deploy path, not from someone's laptop. The quota, the
+# defaults, RBAC itself and Secrets are not the team's to touch in any environment.
+locals {
+  team_verbs = var.environment == "prod" ? ["get", "list", "watch"] : ["get", "list", "watch", "create", "update", "patch", "delete"]
+}
+
+resource "kubernetes_role_v1" "team" {
+  metadata {
+    name      = "team"
+    namespace = kubernetes_namespace_v1.this.metadata[0].name
+  }
+  rule {
+    api_groups = ["apps"]
+    resources  = ["deployments"]
+    verbs      = local.team_verbs
+  }
+  rule {
+    api_groups = [""]
+    resources  = ["services", "configmaps"]
+    verbs      = local.team_verbs
+  }
+  rule {
+    api_groups = ["apps"]
+    resources  = ["replicasets"]
+    verbs      = ["get", "list", "watch"]
+  }
+  rule {
+    api_groups = [""]
+    resources  = ["pods", "pods/log", "events"]
+    verbs      = ["get", "list", "watch"]
+  }
+}
+
+# On a real cluster the group comes from the identity provider's groups claim (Keycloak over OIDC). On kind, impersonation
+# stands in for a signed-in member.
+resource "kubernetes_role_binding_v1" "team" {
+  metadata {
+    name      = "team"
+    namespace = kubernetes_namespace_v1.this.metadata[0].name
+  }
+  role_ref {
+    api_group = "rbac.authorization.k8s.io"
+    kind      = "Role"
+    name      = kubernetes_role_v1.team.metadata[0].name
+  }
+  subject {
+    kind      = "Group"
+    name      = var.team
+    api_group = "rbac.authorization.k8s.io"
+  }
+}
+
 output "namespace" {
   value = kubernetes_namespace_v1.this.metadata[0].name
 }

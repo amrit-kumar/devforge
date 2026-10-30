@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 13 of 20 features working** (DF-02 … DF-09, DF-12 … DF-15, DF-19). The golden path is verified by
+> **Status: 14 of 20 features working** (DF-02 … DF-09, DF-12 … DF-15, DF-17, DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -122,7 +122,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-14 | Security scanning — SAST, dependency, container | ✅ done | **golden path passes all four scans; one planted problem each fails the image, dependency, secret and code scans** |
 | DF-15 | Policy-as-code — enforce organisational rules | ✅ done | **generated chart passes; 5 planted violations fail with reasons; pod runs as uid 10001** |
 | DF-16 | Developer scorecard — coverage, docs, vulns, SLO status | ⏳ planned | |
-| DF-17 | RBAC — platform permissions | ⏳ planned | |
+| DF-17 | RBAC — platform permissions | ✅ done | **a team deploys to its dev namespace; refused in prod, in another team's namespace, on its quota and on Secrets** |
 | DF-18 | Deployment strategies — rolling, blue-green, canary | ⏳ planned | |
 | DF-19 | Golden path — Java service | ✅ done | 1 of 3 paths |
 | DF-20 | Developer portal UI — self-service provisioning | ⏳ planned | |
@@ -245,7 +245,9 @@ tofu workspace select -or-create=true payments-api-dev
 tofu apply -var-file=examples/payments-api-dev.tfvars
 ```
 
-That creates the `payments-api-dev` namespace with its quota and container defaults. Apply the chart into it with
+That creates the `payments-api-dev` namespace with its quota, container defaults and the owning team's permissions
+(DF-17): the team's group may deploy in dev and test, may only look in prod, and cannot touch the quota, RBAC or
+Secrets anywhere - a boundary the platform keeps, not the team. Apply the chart into it with
 `kubectl apply -n payments-api-dev -f payments-api.yaml`; `destroy` with the same var file removes the lot.
 
 **Environments (DF-09).** dev, test and prod are one chart and one module with different values: `helm/values-<env>.yaml`
