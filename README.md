@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 14 of 20 features working** (DF-02 … DF-09, DF-12 … DF-15, DF-17, DF-19). The golden path is verified by
+> **Status: 15 of 20 features working** (DF-02 … DF-09, DF-12 … DF-15, DF-17 … DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -123,7 +123,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-15 | Policy-as-code — enforce organisational rules | ✅ done | **generated chart passes; 5 planted violations fail with reasons; pod runs as uid 10001** |
 | DF-16 | Developer scorecard — coverage, docs, vulns, SLO status | ⏳ planned | |
 | DF-17 | RBAC — platform permissions | ✅ done | **a team deploys to its dev namespace; refused in prod, in another team's namespace, on its quota and on Secrets** |
-| DF-18 | Deployment strategies — rolling, blue-green, canary | ⏳ planned | |
+| DF-18 | Deployment strategies — rolling, blue-green, canary | ✅ done | **on kind: 0 of 3,567 requests failed across a rolling update; blue-green switched and rolled back; a one-in-four canary answered 88 of 400** |
 | DF-19 | Golden path — Java service | ✅ done | 1 of 3 paths |
 | DF-20 | Developer portal UI — self-service provisioning | ⏳ planned | |
 
@@ -309,7 +309,7 @@ snippet, not a golden path.
 generated payments-api -> generated/payments-api (16 files)
 BUILD SUCCESS
 
-GET /                : {"environment":"local","owner":"payments-team","service":"payments-api"}
+GET /                : {"version":"local","owner":"payments-team","environment":"local","service":"payments-api"}
 readiness (9090)     : UP
 liveness  (9090)     : UP
 prometheus lines     : 195
@@ -342,6 +342,12 @@ scanner on the source tree, and Semgrep's Java rules on the code. A CycloneDX bi
 The golden path had to pass them first: Boot 4.1.1 manages Tomcat 11.0.24, which carries three critical CVEs, so the
 template pins 11.0.25; and the image runs `apk upgrade`, because its base lagged behind OpenSSL and libexpat fixes Alpine
 had already published.
+
+How a new version goes out is a chart value (DF-18): `strategy=rolling`, the default, replaces pods one surge pod at a
+time; `strategy=canary` adds `canary.replicas` pods of `canary.tag` behind the same Service; `strategy=blueGreen` runs a
+blue and a green slot and routes to `blueGreen.active`, so switching back is a rollback. Pods pause five seconds before
+shutting down, which is what keeps a rolling update from failing the requests still on their way to them, and every pod
+reports its version on `GET /`.
 
 Repository publishing is deliberately not wired up: it needs credentials and the authority to use
 them, which is an operator decision, not something a scaffolder should assume.

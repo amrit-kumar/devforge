@@ -1,18 +1,38 @@
+{{- /*
+One Deployment per track (DF-18). rolling: a single stable track, replaced pod by pod. canary: the stable track plus a
+small canary track behind the same Service, so the canary answers roughly its share of requests. blueGreen: two full
+slots, of which the Service routes to one (service.yaml) - switching is a selector change, and so is rolling back.
+*/}}
+{{- $tracks := list (dict "name" "stable" "suffix" "" "tag" .Values.image.tag "replicas" .Values.replicaCount) }}
+{{- if eq .Values.strategy "canary" }}
+{{- $tracks = append $tracks (dict "name" "canary" "suffix" "-canary" "tag" (.Values.canary.tag | default .Values.image.tag) "replicas" .Values.canary.replicas) }}
+{{- else if eq .Values.strategy "blueGreen" }}
+{{- $tracks = list (dict "name" "blue" "suffix" "-blue" "tag" (.Values.blueGreen.tags.blue | default .Values.image.tag) "replicas" .Values.replicaCount) (dict "name" "green" "suffix" "-green" "tag" (.Values.blueGreen.tags.green | default .Values.image.tag) "replicas" .Values.replicaCount) }}
+{{- else if ne .Values.strategy "rolling" }}
+{{- fail (printf "strategy must be rolling, canary or blueGreen, not %q" .Values.strategy) }}
+{{- end }}
+{{- range $tracks }}
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
-  name: {{ .Chart.Name }}
+  name: {{ $.Chart.Name }}{{ .suffix }}
 spec:
-  replicas: {{ .Values.replicaCount }}
+  replicas: {{ .replicas }}
+  # One extra pod at a time, and no old pod removed before its replacement is ready. The namespace quota (DF-08) leaves
+  # room for exactly that surge pod.
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: { maxSurge: 1, maxUnavailable: 0 }
   selector:
-    matchLabels: { app: {{ .Chart.Name }} }
+    matchLabels: { app: {{ $.Chart.Name }}, track: {{ .name }} }
   template:
     metadata:
-      labels: { app: {{ .Chart.Name }} }
+      labels: { app: {{ $.Chart.Name }}, track: {{ .name }} }
       annotations:
         # Environment variables are read once, when a container starts. Hashing the ConfigMap into the pod template
         # means a config-only change still rolls the pods instead of leaving them on the old values.
-        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") . | sha256sum }}
+        checksum/config: {{ include (print $.Template.BasePath "/configmap.yaml") $ | sha256sum }}
     spec:
       terminationGracePeriodSeconds: 40
       # The kubelet refuses to start the container as root. The image's user is numeric (the Dockerfile's USER 10001):
@@ -22,13 +42,22 @@ spec:
         runAsUser: 10001
         runAsGroup: 10001
       containers:
-        - name: {{ .Chart.Name }}
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+        - name: {{ $.Chart.Name }}
+          image: "{{ $.Values.image.repository }}:{{ .tag }}"
           envFrom:
-            - configMapRef: { name: {{ .Chart.Name }}-config }
+            - configMapRef: { name: {{ $.Chart.Name }}-config }
+          env:
+            # Reported on GET /, so which release answered a request is visible from outside the pod.
+            - { name: SERVICE_VERSION, value: {{ .tag | quote }} }
           ports:
-            - { name: http, containerPort: {{ .Values.service.port }} }
-            - { name: management, containerPort: {{ .Values.management.port }} }
+            - { name: http, containerPort: {{ $.Values.service.port }} }
+            - { name: management, containerPort: {{ $.Values.management.port }} }
+          # A pod told to stop keeps serving for a moment first. The Service takes that long to stop routing to it, and
+          # without the pause the requests still arriving are refused mid-rollout. The pause plus Spring's graceful drain
+          # (up to 30s) fits inside the 40s grace period.
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
           # Three probes doing three jobs. Readiness pulls a pod out of rotation when a dependency
           # is gone; liveness only catches a wedged process. Conflating them restarts every replica
           # at once during a database blip.
@@ -43,4 +72,5 @@ spec:
             httpGet: { path: /actuator/health/liveness, port: management }
             periodSeconds: 20
           resources:
-            {{- toYaml .Values.resources | nindent 12 }}
+            {{- toYaml $.Values.resources | nindent 12 }}
+{{- end }}

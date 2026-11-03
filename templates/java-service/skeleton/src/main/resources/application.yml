@@ -6,8 +6,10 @@ server:
 
 spring.application.name: ${{ values.name }}
 
-# Where this instance runs: local unless a deployment says otherwise. The chart's ConfigMap sets SERVICE_ENVIRONMENT.
+# Where this instance runs, and as which version: local unless a deployment says otherwise. The chart sets
+# SERVICE_ENVIRONMENT through its ConfigMap and SERVICE_VERSION from the image tag.
 service.environment: local
+service.version: local
 
 management:
   # Actuator on its own port, unpublished outside the cluster. Probes and scraping reach it; the

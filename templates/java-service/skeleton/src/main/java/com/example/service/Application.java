@@ -11,12 +11,14 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class Application {
 
-    // From configuration rather than from the template: in a cluster the chart's ConfigMap sets it, so one image
-    // reports whichever environment it was deployed into.
+    // From configuration rather than from the template: in a cluster the chart sets both, so one image reports whichever
+    // environment it was deployed into and which version it was deployed as (DF-18).
     private final String environment;
+    private final String version;
 
-    public Application(@Value("${service.environment}") String environment) {
+    public Application(@Value("${service.environment}") String environment, @Value("${service.version}") String version) {
         this.environment = environment;
+        this.version = version;
     }
 
     public static void main(String[] args) {
@@ -25,6 +27,7 @@ public class Application {
 
     @GetMapping("/")
     public Map<String, String> root() {
-        return Map.of("service", "${{ values.name }}", "owner", "${{ values.owner }}", "environment", environment);
+        return Map.of("service", "${{ values.name }}", "owner", "${{ values.owner }}", "environment", environment,
+                "version", version);
     }
 }
