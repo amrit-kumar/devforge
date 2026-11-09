@@ -1,0 +1,78 @@
+# A development Vault for the local platform (DF-11): in memory, unsealed, and empty again after a restart. Its root token
+# comes from the vault-dev-token Secret, created at install time and never written down here:
+#
+#   kubectl create namespace vault
+#   kubectl create secret generic vault-dev-token -n vault --from-literal=token="$(openssl rand -hex 24)"
+#   kubectl apply -f infra/vault/vault-dev.yaml
+#
+# Nothing about it is production-like except its API, which is the part DevForge integrates with.
+apiVersion: v1
+kind: ServiceAccount
+metadata: { name: vault, namespace: vault }
+---
+# Workloads log in with their service-account tokens, and Vault asks the API server whether a token is genuine.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata: { name: vault-token-review }
+roleRef: { apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:auth-delegator }
+subjects: [{ kind: ServiceAccount, name: vault, namespace: vault }]
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: vault, namespace: vault }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: vault } }
+  template:
+    metadata: { labels: { app: vault } }
+    spec:
+      serviceAccountName: vault
+      containers:
+        - name: vault
+          image: hashicorp/vault:2.1.0
+          # The image's entrypoint turns this into a dev server listening on 0.0.0.0:8200 with the token below.
+          args: ["server", "-dev"]
+          env:
+            - name: VAULT_DEV_ROOT_TOKEN_ID
+              valueFrom: { secretKeyRef: { name: vault-dev-token, key: token } }
+            - { name: SKIP_SETCAP, value: "true" }
+          ports: [{ name: http, containerPort: 8200 }]
+          readinessProbe:
+            httpGet: { path: /v1/sys/health, port: http }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 256Mi }
+---
+# A NodePort so that provisioning from outside the cluster - OpenTofu, on the kind network - reaches it at
+# fincore-control-plane:30820. Inside the cluster it is vault.vault.svc:8200.
+apiVersion: v1
+kind: Service
+metadata: { name: vault, namespace: vault }
+spec:
+  type: NodePort
+  selector: { app: vault }
+  ports: [{ name: http, port: 8200, targetPort: http, nodePort: 30820 }]
+---
+# Kubernetes login, enabled once for the cluster. Each environment's role and policy come from OpenTofu.
+apiVersion: batch/v1
+kind: Job
+metadata: { name: vault-kubernetes-auth, namespace: vault }
+spec:
+  backoffLimit: 10
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: configure
+          image: hashicorp/vault:2.1.0
+          env:
+            - { name: VAULT_ADDR, value: "http://vault.vault.svc:8200" }
+            - name: VAULT_TOKEN
+              valueFrom: { secretKeyRef: { name: vault-dev-token, key: token } }
+          # Safe to repeat: a retry after a partial run must not fail on the mount that already exists.
+          command:
+            - sh
+            - -c
+            - >-
+              (vault auth list | grep -q '^kubernetes/' || vault auth enable kubernetes) &&
+              vault write auth/kubernetes/config kubernetes_host=https://kubernetes.default.svc

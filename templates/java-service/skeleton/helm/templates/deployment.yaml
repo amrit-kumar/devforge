@@ -46,6 +46,10 @@ spec:
           image: "{{ $.Values.image.repository }}:{{ .tag }}"
           envFrom:
             - configMapRef: { name: {{ $.Chart.Name }}-config }
+            {{- if $.Values.secrets }}
+            # The Secret that External Secrets keeps in step with Vault (DF-11), read at start like the ConfigMap.
+            - secretRef: { name: {{ $.Chart.Name }}-secrets }
+            {{- end }}
           env:
             # Reported on GET /, so which release answered a request is visible from outside the pod.
             - { name: SERVICE_VERSION, value: {{ .tag | quote }} }

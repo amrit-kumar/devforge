@@ -14,6 +14,9 @@ config:
   SERVICE_ENVIRONMENT: dev
   # Where traces go (DF-12). Unset, the service exports to localhost:4318, and inside a pod nothing listens there.
   # OTLP_TRACES_ENDPOINT: http://otel-collector.observability:4318/v1/traces
+# Names of the secrets the service reads as environment variables, from secret/<service>/<environment> in Vault (DF-11).
+# Their values never appear in this repository.
+secrets: []
 # How a new version replaces the old (DF-18). rolling replaces pods in place. canary runs canary.replicas pods of
 # canary.tag beside the stable ones, behind the same Service. blueGreen runs a full slot of each tag and routes to the
 # active one; switching back is the rollback. An empty tag means image.tag.

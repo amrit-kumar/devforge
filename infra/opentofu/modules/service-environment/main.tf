@@ -7,6 +7,10 @@ terraform {
       source  = "hashicorp/kubernetes"
       version = "~> 2.35"
     }
+    vault = {
+      source  = "hashicorp/vault"
+      version = "~> 5.11"
+    }
   }
 }
 
@@ -114,6 +118,13 @@ resource "kubernetes_role_v1" "team" {
   rule {
     api_groups = [""]
     resources  = ["services", "configmaps"]
+    verbs      = local.team_verbs
+  }
+  # Which secrets the service receives (DF-11), not their values. The SecretStore, and with it the Vault path, stays the
+  # platform's.
+  rule {
+    api_groups = ["external-secrets.io"]
+    resources  = ["externalsecrets"]
     verbs      = local.team_verbs
   }
   rule {

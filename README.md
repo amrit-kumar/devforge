@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 15 of 20 features working** (DF-02 … DF-09, DF-12 … DF-15, DF-17 … DF-19). The golden path is verified by
+> **Status: 16 of 20 features working** (DF-02 … DF-09, DF-11 … DF-15, DF-17 … DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -91,6 +91,7 @@ shows which services actually meet the standard.
 | kind | Local Kubernetes without EKS or any cloud bill |
 | Argo CD | GitOps — the cluster reconciles to git, so "what is deployed" has one answer |
 | OpenTofu | Infrastructure as code, MPL-2.0 — replaces Terraform, no Terraform Cloud |
+| Vault + External Secrets | Secrets stay in a secrets manager and reach a namespace through its SecretStore. External Secrets is Apache-2.0; Vault is BSL, and OpenBao, its MPL-2.0 fork, speaks the same API |
 | GitHub Actions | CI, free for public repositories |
 | Trivy | Container and dependency scanning, free |
 | Semgrep | Static analysis (SAST) with its registry's Java rules, free |
@@ -116,7 +117,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-08 | OpenTofu modules — infrastructure provisioning | ✅ done | **applied to kind: namespace, quota and defaults; the quota refused a fourth pod; destroy removed it all** |
 | DF-09 | Environment provisioning — dev/test/prod abstraction | ✅ done | **dev, test and prod side by side on kind from one chart and one module; prod's values refused in dev's workspace** |
 | DF-10 | GitOps deployment — Argo CD workflow | ⏳ planned | |
-| DF-11 | Secret management — Vault / Secrets Manager integration | ⏳ planned | |
+| DF-11 | Secret management — Vault / Secrets Manager integration | ✅ done | **a value written to Vault reached the pod and no generated file; a rotation reached the Secret in 50s; prod's store was refused dev's path** |
 | DF-12 | Observability bootstrap — OTel enabled automatically | ✅ done | **a generated service's traces in Jaeger, with nothing configured** |
 | DF-13 | Grafana dashboard generation — default service dashboard | ✅ done | **generated with the service; Grafana loads it and all 4 panels show its data** |
 | DF-14 | Security scanning — SAST, dependency, container | ✅ done | **golden path passes all four scans; one planted problem each fails the image, dependency, secret and code scans** |
@@ -176,7 +177,7 @@ devforge/
 ├── catalog/           catalog-info descriptors, org model
 ├── policies/          policy-as-code rules
 ├── infra/
-│   ├── helm/  opentofu/  argocd/  kind/
+│   ├── helm/  opentofu/  vault/  argocd/  kind/
 ├── docs/
 │   ├── adr/  diagrams/
 │   └── screenshots/   ui · architecture · infrastructure · security
@@ -221,6 +222,29 @@ kubectl apply -n devforge-demo -f payments-api.yaml
 without the kind CLI. The chart holds a Deployment with three probes, a Service exposing only the application port,
 and a ConfigMap whose hash is on the pod template, so a config-only change rolls the pods.
 
+**Platform services, once per cluster (DF-11).** A development Vault - its root token generated at install and kept in
+the cluster - and External Secrets, which brings values from it into namespaces:
+
+```bash
+kubectl create namespace vault
+```
+
+```bash
+kubectl create secret generic vault-dev-token -n vault --from-literal=token="$(openssl rand -hex 24)"
+```
+
+```bash
+kubectl apply -f infra/vault/vault-dev.yaml
+```
+
+```bash
+kubectl create namespace external-secrets
+```
+
+```bash
+docker run --rm --entrypoint sh alpine/helm:4.3.0 -c 'helm repo add es https://charts.external-secrets.io >/dev/null && helm template external-secrets es/external-secrets --version 2.10.0 -n external-secrets --set installCRDs=true' | kubectl apply --server-side -n external-secrets -f -
+```
+
 **Provisioning its environment (DF-08).** OpenTofu runs on the kind network so it reaches the API server by container
 name, which takes a copy of the kubeconfig using that name - kept outside the repository, since it holds the cluster's
 admin credentials:
@@ -230,7 +254,11 @@ kubectl config view --minify --raw --context kind-fincore | sed -E 's#server: ht
 ```
 
 ```bash
-tofu() { docker run --rm -it --network kind -v "$PWD/infra/opentofu:/work" -w /work -v "$HOME/kubeconfig-kind:/kubeconfig:ro" -e KUBE_CONFIG_PATH=/kubeconfig ghcr.io/opentofu/opentofu:1.12.6 "$@"; }
+export VAULT_TOKEN="$(kubectl get secret vault-dev-token -n vault -o jsonpath='{.data.token}' | base64 -d)"
+```
+
+```bash
+tofu() { docker run --rm -it --network kind -v "$PWD/infra/opentofu:/work" -w /work -v "$HOME/kubeconfig-kind:/kubeconfig:ro" -e KUBE_CONFIG_PATH=/kubeconfig -e VAULT_ADDR=http://fincore-control-plane:30820 -e VAULT_TOKEN ghcr.io/opentofu/opentofu:1.12.6 "$@"; }
 ```
 
 ```bash
@@ -247,7 +275,8 @@ tofu apply -var-file=examples/payments-api-dev.tfvars
 
 That creates the `payments-api-dev` namespace with its quota, container defaults and the owning team's permissions
 (DF-17): the team's group may deploy in dev and test, may only look in prod, and cannot touch the quota, RBAC or
-Secrets anywhere - a boundary the platform keeps, not the team. Apply the chart into it with
+Secrets anywhere - a boundary the platform keeps, not the team - and a SecretStore that can read
+`secret/payments-api/dev` in Vault and nothing else (DF-11). Apply the chart into it with
 `kubectl apply -n payments-api-dev -f payments-api.yaml`; `destroy` with the same var file removes the lot.
 
 **Environments (DF-09).** dev, test and prod are one chart and one module with different values: `helm/values-<env>.yaml`
@@ -306,7 +335,7 @@ Nothing edited in between. That is the whole test — a template whose output ne
 snippet, not a golden path.
 
 ```
-generated payments-api -> generated/payments-api (16 files)
+generated payments-api -> generated/payments-api (17 files)
 BUILD SUCCESS
 
 GET /                : {"version":"local","owner":"payments-team","environment":"local","service":"payments-api"}
@@ -348,6 +377,11 @@ time; `strategy=canary` adds `canary.replicas` pods of `canary.tag` behind the s
 blue and a green slot and routes to `blueGreen.active`, so switching back is a rollback. Pods pause five seconds before
 shutting down, which is what keeps a rolling update from failing the requests still on their way to them, and every pod
 reports its version on `GET /`.
+
+Secrets never pass through the repository (DF-11). The chart's `secrets` list names the keys; an ExternalSecret brings
+their values from `secret/<service>/<environment>` in Vault, through the namespace's SecretStore, and the pod reads them as
+environment variables. A rotated value reaches the Secret within the one-minute refresh interval, and pods pick it up when
+they restart.
 
 Repository publishing is deliberately not wired up: it needs credentials and the authority to use
 them, which is an operator decision, not something a scaffolder should assume.

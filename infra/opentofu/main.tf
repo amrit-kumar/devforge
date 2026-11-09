@@ -14,6 +14,9 @@ terraform {
 
 provider "kubernetes" {}
 
+# VAULT_ADDR and VAULT_TOKEN come from the environment as well (DF-11) - an operator's token, never a file here.
+provider "vault" {}
+
 variable "service" {
   type = string
 }
