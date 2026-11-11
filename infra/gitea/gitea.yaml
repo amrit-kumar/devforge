@@ -1,0 +1,71 @@
+# The platform's git server on the local cluster (DF-10), where Argo CD reads service repositories from. Everything lives
+# in memory - repositories are gone after a restart - and nothing publishes it outside the cluster. The platform
+# account's password comes from the gitea-admin Secret, created at install time:
+#
+#   kubectl create namespace git
+#   kubectl create secret generic gitea-admin -n git --from-literal=password="$(openssl rand -hex 24)"
+#   kubectl apply -f infra/gitea/gitea.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata: { name: gitea, namespace: git }
+data:
+  INSTALL_LOCK: "true"
+  DISABLE_REGISTRATION: "true"
+  DISABLE_SSH: "true"
+  GITEA__server__ROOT_URL: http://gitea.git.svc:3000/
+  # A first push creates the repository, public, so Argo CD reads it without credentials of its own.
+  GITEA__repository__ENABLE_PUSH_CREATE_USER: "true"
+  GITEA__repository__DEFAULT_PUSH_CREATE_PRIVATE: "false"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata: { name: gitea, namespace: git }
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: gitea } }
+  template:
+    metadata: { labels: { app: gitea } }
+    spec:
+      securityContext: { runAsNonRoot: true, runAsUser: 1000, runAsGroup: 1000, fsGroup: 1000 }
+      initContainers:
+        # The database and the platform's account, before the server starts - and no error on a restart that finds them.
+        - name: setup
+          image: gitea/gitea:1.27.3-rootless
+          args:
+            - sh
+            - -c
+            - >-
+              gitea -c "$GITEA_APP_INI" migrate &&
+              (gitea -c "$GITEA_APP_INI" admin user list | grep -qw platform ||
+              gitea -c "$GITEA_APP_INI" admin user create --admin --username platform
+              --email platform-admin@example.local --password "$ADMIN_PASSWORD" --must-change-password=false)
+          envFrom: [{ configMapRef: { name: gitea } }]
+          env:
+            - name: ADMIN_PASSWORD
+              valueFrom: { secretKeyRef: { name: gitea-admin, key: password } }
+          volumeMounts:
+            - { name: config, mountPath: /etc/gitea }
+            - { name: data, mountPath: /var/lib/gitea }
+      containers:
+        - name: gitea
+          image: gitea/gitea:1.27.3-rootless
+          envFrom: [{ configMapRef: { name: gitea } }]
+          ports: [{ name: http, containerPort: 3000 }]
+          readinessProbe:
+            httpGet: { path: /api/healthz, port: http }
+          resources:
+            requests: { cpu: 50m, memory: 128Mi }
+            limits: { memory: 512Mi }
+          volumeMounts:
+            - { name: config, mountPath: /etc/gitea }
+            - { name: data, mountPath: /var/lib/gitea }
+      volumes:
+        - { name: config, emptyDir: {} }
+        - { name: data, emptyDir: {} }
+---
+apiVersion: v1
+kind: Service
+metadata: { name: gitea, namespace: git }
+spec:
+  selector: { app: gitea }
+  ports: [{ name: http, port: 3000, targetPort: http }]

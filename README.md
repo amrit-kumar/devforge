@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 16 of 20 features working** (DF-02 … DF-09, DF-11 … DF-15, DF-17 … DF-19). The golden path is verified by
+> **Status: 17 of 20 features working** (DF-02 … DF-15, DF-17 … DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -90,6 +90,7 @@ shows which services actually meet the standard.
 | Helm | Reusable, parameterised deployments |
 | kind | Local Kubernetes without EKS or any cloud bill |
 | Argo CD | GitOps — the cluster reconciles to git, so "what is deployed" has one answer |
+| Gitea | The in-cluster git server Argo CD reads from, MIT |
 | OpenTofu | Infrastructure as code, MPL-2.0 — replaces Terraform, no Terraform Cloud |
 | Vault + External Secrets | Secrets stay in a secrets manager and reach a namespace through its SecretStore. External Secrets is Apache-2.0; Vault is BSL, and OpenBao, its MPL-2.0 fork, speaks the same API |
 | GitHub Actions | CI, free for public repositories |
@@ -116,7 +117,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-07 | Helm chart with three probes | ✅ done | `helm lint` clean |
 | DF-08 | OpenTofu modules — infrastructure provisioning | ✅ done | **applied to kind: namespace, quota and defaults; the quota refused a fourth pod; destroy removed it all** |
 | DF-09 | Environment provisioning — dev/test/prod abstraction | ✅ done | **dev, test and prod side by side on kind from one chart and one module; prod's values refused in dev's workspace** |
-| DF-10 | GitOps deployment — Argo CD workflow | ⏳ planned | |
+| DF-10 | GitOps deployment — Argo CD workflow | ✅ done | **a commit rolled out 0.2.0 in 50s; a hand-made change was undone in 5s; a ClusterRoleBinding by commit was refused** |
 | DF-11 | Secret management — Vault / Secrets Manager integration | ✅ done | **a value written to Vault reached the pod and no generated file; a rotation reached the Secret in 50s; prod's store was refused dev's path** |
 | DF-12 | Observability bootstrap — OTel enabled automatically | ✅ done | **a generated service's traces in Jaeger, with nothing configured** |
 | DF-13 | Grafana dashboard generation — default service dashboard | ✅ done | **generated with the service; Grafana loads it and all 4 panels show its data** |
@@ -177,7 +178,7 @@ devforge/
 ├── catalog/           catalog-info descriptors, org model
 ├── policies/          policy-as-code rules
 ├── infra/
-│   ├── helm/  opentofu/  vault/  argocd/  kind/
+│   ├── helm/  opentofu/  vault/  gitea/  argocd/  kind/
 ├── docs/
 │   ├── adr/  diagrams/
 │   └── screenshots/   ui · architecture · infrastructure · security
@@ -204,7 +205,7 @@ cd portal && yarn dev
 | Surface | URL |
 |---|---|
 | Backstage portal | http://localhost:3000 |
-| Argo CD | http://localhost:8090 |
+| Argo CD | no UI - the core install; `kubectl get applications -n argocd` |
 | Grafana | http://localhost:3001 |
 
 **Deploying a generated service (DF-06).** Build its image, load it into the kind node, render the chart and apply it:
@@ -303,6 +304,39 @@ kubectl apply -n payments-api-test -f payments-api-test.yaml
 Applying one environment's variables in another's workspace fails at the plan - the workspace must be named
 `<service>-<environment>` - so a slip cannot replace dev's namespace with prod's.
 
+**GitOps (DF-10).** Gitea holds service repositories inside the cluster, and Argo CD - the core install, no UI - deploys
+from them. Installed once; the Gitea password, like Vault's token, is generated at install and stays in the cluster:
+
+```bash
+kubectl create namespace git
+```
+
+```bash
+kubectl create secret generic gitea-admin -n git --from-literal=password="$(openssl rand -hex 24)"
+```
+
+```bash
+kubectl apply -f infra/gitea/gitea.yaml
+```
+
+```bash
+kubectl create namespace argocd
+```
+
+```bash
+kubectl apply --server-side -k infra/argocd
+```
+
+Push the generated service to Gitea - inside the cluster it is `http://gitea.git.svc:3000/`, and a first push as
+`platform` creates the repository - then give the environment its address:
+
+```bash
+tofu apply -var-file=examples/payments-api-dev.tfvars -var repo_url=http://gitea.git.svc:3000/platform/payments-api.git
+```
+
+From then on the namespace follows `main`: a commit to `helm/` rolls out, a change made with kubectl is undone, and
+anything the environment's Argo CD project does not list - any cluster-scoped object, for one - is refused.
+
 ## Demo credentials
 
 **Synthetic only.**
@@ -321,7 +355,7 @@ scaffolder and catalog APIs are Backstage's own; any DevForge-specific backend p
 
 **Automated tests are deferred** — see `docs/adr/ADR-0002-testing-deferred.md`. Verification here is
 unusually concrete: generate a service, build it, run it and deploy it to kind. Scaffolding from the
-portal (DF-01) and an Argo CD sync (DF-10) join the check once they exist. A template that produces something that
+portal (DF-01) joins the check once it exists; deploying through an Argo CD sync (DF-10) already has. A template that produces something that
 does not build is a failed feature.
 
 ## Golden path proof

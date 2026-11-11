@@ -38,12 +38,19 @@ variable "quota" {
   })
 }
 
+variable "repo_url" {
+  type        = string
+  description = "The service's git repository, for Argo CD (DF-10). Left empty, the environment is deployed by hand."
+  default     = ""
+}
+
 module "environment" {
   source      = "./modules/service-environment"
   service     = var.service
   environment = var.environment
   team        = var.team
   quota       = var.quota
+  repo_url    = var.repo_url
 }
 
 output "namespace" {

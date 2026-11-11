@@ -1,0 +1,8 @@
+# Argo CD for the local platform (DF-10): the core install - controllers and repo server, no UI, no SSO - pinned to a
+# release. Its CRDs are too big for a client-side apply:
+#
+#   kubectl create namespace argocd
+#   kubectl apply --server-side -k infra/argocd
+namespace: argocd
+resources:
+  - https://raw.githubusercontent.com/argoproj/argo-cd/v3.5.2/manifests/core-install.yaml
