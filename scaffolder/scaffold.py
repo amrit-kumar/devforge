@@ -39,11 +39,17 @@ def main() -> int:
     parser.add_argument("--name", required=True)
     parser.add_argument("--owner", required=True)
     parser.add_argument("--port", default="8080")
+    # Optional here, but the scorecard (DF-16) marks a service without one: a catalog entry nobody can read the purpose of
+    # is only half an entry.
+    parser.add_argument("--description", default="")
     parser.add_argument("--out", required=True)
     args = parser.parse_args()
 
     if not re.fullmatch(r"[a-z][a-z0-9-]{2,39}", args.name):
         return fail("name must be lowercase-kebab, 3-40 chars — it becomes a Kubernetes name")
+    # It is rendered inside a quoted YAML string; a quote or a line break would end that string early.
+    if '"' in args.description or "\n" in args.description:
+        return fail("description must be one line, without double quotes")
 
     root = pathlib.Path(__file__).resolve().parent.parent
     skeleton = root / "templates" / args.template / "skeleton"
@@ -54,7 +60,7 @@ def main() -> int:
     if target.exists():
         shutil.rmtree(target)
 
-    values = {"name": args.name, "owner": args.owner, "port": args.port}
+    values = {"name": args.name, "owner": args.owner, "port": args.port, "description": args.description}
     written = 0
 
     for source in skeleton.rglob("*"):

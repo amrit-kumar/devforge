@@ -2,10 +2,13 @@ apiVersion: backstage.io/v1alpha1
 kind: Component
 metadata:
   name: ${{ values.name }}
+  description: "${{ values.description }}"
   annotations:
     # Wired at generation time so the service appears on dashboards without anyone remembering to
     # add it. Observability that depends on being remembered is observability half the estate lacks.
     prometheus.io/scrape: "true"
+    # What the service promises: the share of requests that succeed, in percent (DF-16). The scorecard measures it.
+    devforge/slo-availability: "99.5"
 spec:
   type: service
   lifecycle: experimental

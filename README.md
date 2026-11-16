@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 17 of 20 features working** (DF-02 … DF-15, DF-17 … DF-19). The golden path is verified by
+> **Status: 18 of 20 features working** (DF-02 … DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -123,7 +123,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-13 | Grafana dashboard generation — default service dashboard | ✅ done | **generated with the service; Grafana loads it and all 4 panels show its data** |
 | DF-14 | Security scanning — SAST, dependency, container | ✅ done | **golden path passes all four scans; one planted problem each fails the image, dependency, secret and code scans** |
 | DF-15 | Policy-as-code — enforce organisational rules | ✅ done | **generated chart passes; 5 planted violations fail with reasons; pod runs as uid 10001** |
-| DF-16 | Developer scorecard — coverage, docs, vulns, SLO status | ⏳ planned | |
+| DF-16 | Developer scorecard — coverage, docs, vulns, SLO status | ✅ done | **golden path passes; a copy with no owner, no README, a critical CVE and 17% server errors fails all four; coverage honestly not measured** |
 | DF-17 | RBAC — platform permissions | ✅ done | **a team deploys to its dev namespace; refused in prod, in another team's namespace, on its quota and on Secrets** |
 | DF-18 | Deployment strategies — rolling, blue-green, canary | ✅ done | **on kind: 0 of 3,567 requests failed across a rolling update; blue-green switched and rolled back; a one-in-four canary answered 88 of 400** |
 | DF-19 | Golden path — Java service | ✅ done | 1 of 3 paths |
@@ -177,6 +177,8 @@ devforge/
 │   └── rest-api/      golden path 3
 ├── catalog/           catalog-info descriptors, org model
 ├── policies/          policy-as-code rules
+├── scaffolder/        renders a template into a service - the stand-in for Backstage's scaffolder
+├── scorecard/         the developer scorecard
 ├── infra/
 │   ├── helm/  opentofu/  vault/  gitea/  argocd/  kind/
 ├── docs/
@@ -361,7 +363,7 @@ does not build is a failed feature.
 ## Golden path proof
 
 ```bash
-python scaffolder/scaffold.py java-service --name payments-api --owner payments-team --out ./generated
+python scaffolder/scaffold.py java-service --name payments-api --owner payments-team --description "Takes card payments." --out ./generated
 cd generated/payments-api && mvn package && java -jar target/*.jar
 ```
 
@@ -369,7 +371,7 @@ Nothing edited in between. That is the whole test — a template whose output ne
 snippet, not a golden path.
 
 ```
-generated payments-api -> generated/payments-api (17 files)
+generated payments-api -> generated/payments-api (18 files)
 BUILD SUCCESS
 
 GET /                : {"version":"local","owner":"payments-team","environment":"local","service":"payments-api"}
@@ -416,6 +418,15 @@ Secrets never pass through the repository (DF-11). The chart's `secrets` list na
 their values from `secret/<service>/<environment>` in Vault, through the namespace's SecretStore, and the pod reads them as
 environment variables. A rotated value reaches the Secret within the one-minute refresh interval, and pods pick it up when
 they restart.
+
+The scorecard (DF-16) says where a service stands, from signals it cannot talk its way past: a catalog entry with an
+owner, a lifecycle and a description; a README with content; HIGH or CRITICAL findings in the built jar; and the share of
+the last hour's requests that did not fail, from Prometheus, against the objective in `catalog-info.yaml`. Coverage is
+reported as not measured while tests are deferred - never as a pass.
+
+```bash
+python scorecard/scorecard.py generated/payments-api --prometheus http://localhost:9091
+```
 
 Repository publishing is deliberately not wired up: it needs credentials and the authority to use
 them, which is an operator decision, not something a scaffolder should assume.
