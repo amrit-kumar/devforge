@@ -1,0 +1,27 @@
+# DevForge's org model (DF-01): the teams a service can be owned by. The catalog refuses an entry whose owner is not here.
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform-team
+  description: Builds and runs DevForge.
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: payments-team
+  description: Card payments and the ledger.
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: orders-team
+  description: Orders, from basket to fulfilment.
+spec:
+  type: team
+  children: []

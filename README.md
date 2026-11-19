@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 18 of 20 features working** (DF-02 … DF-19). The golden path is verified by
+> **Status: 19 of 20 features working** (DF-01 … DF-19). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -84,7 +84,7 @@ shows which services actually meet the standard.
 
 | Technology | Why it is here |
 |---|---|
-| Backstage | The portal *is* the product here; building a bespoke React portal would add work and prove less. Apache-2.0 |
+| Catalog API (FastAPI) | Registers and discovers services by their Backstage-format catalog-info.yaml, with owners checked against an org model. Backstage itself is the later path (ADR-0001) |
 | Node 22 | Backstage's runtime; shares the toolchain with the portfolio's Angular projects |
 | Java 21 + Spring Boot 4.1 | The golden-path service template — the thing being generated |
 | Helm | Reusable, parameterised deployments |
@@ -108,7 +108,7 @@ hosted Argo CD→self-hosted in kind.
 
 | ID | Feature | Status | Evidence |
 |---|---|---|---|
-| DF-01 | Service catalog — register and discover services | ⏳ planned | |
+| DF-01 | Service catalog — register and discover services | ✅ done | **generated services registered by their own catalog-info.yaml; unknown owners, bad names and a hostile YAML tag refused; survives a restart** |
 | DF-02 | Spring service template | ✅ done | **generated, built and ran unedited** |
 | DF-03 | Repository structure generation | ✅ done | 9 files from one command |
 | DF-04 | Standard Dockerfile — multi-stage, non-root | ✅ done | in every generated service |
@@ -138,7 +138,7 @@ Legend: ⏳ planned · 🚧 in progress · ✅ done
 ### M1 — Catalog & first golden path (DF-01 … DF-05)
 
 Backstage running locally with a catalog populated from `catalog-info.yaml` descriptors — ownership,
-lifecycle, dependencies. The first scaffolder template producing a complete Spring Boot 4.1 service:
+lifecycle, dependencies (per ADR-0001, a catalog API over those descriptors for now, and Backstage later). The first scaffolder template producing a complete Spring Boot 4.1 service:
 repository layout, multi-stage Dockerfile with a non-root user and a pinned base image, and a GitHub
 Actions workflow doing build, test and scan. **The generated service is the proof** — it must build and
 run without a human editing it first.
@@ -170,12 +170,12 @@ engineer.
 
 ```
 devforge/
-├── portal/            Backstage app + plugins
+├── portal/            the React portal (DF-20)
 ├── templates/
 │   ├── java-service/  golden path 1 — Spring Boot service
 │   ├── kafka-worker/  golden path 2
 │   └── rest-api/      golden path 3
-├── catalog/           catalog-info descriptors, org model
+├── catalog/           the catalog API and the org model (DF-01)
 ├── policies/          policy-as-code rules
 ├── scaffolder/        renders a template into a service - the stand-in for Backstage's scaffolder
 ├── scorecard/         the developer scorecard
@@ -191,22 +191,33 @@ devforge/
 ## Local setup
 
 **Prerequisites** — Java 21, Docker Desktop, and `kubectl` pointed at a local cluster (kind here). Helm and OpenTofu run
-from their images (`alpine/helm:4.3.0`, `ghcr.io/opentofu/opentofu:1.12.6`) rather than being installed. Node 22+ arrives
-with the portal (DF-01).
+from their images (`alpine/helm:4.3.0`, `ghcr.io/opentofu/opentofu:1.12.6`) rather than being installed. Python 3.12 runs
+the scaffolder, the scorecard and the catalog API; Node arrives with the portal (DF-20).
 
-Exact commands arrive with DF-01. The shape will be:
+**The catalog (DF-01).** A virtual environment for the platform's own Python services, then the API
+(`.venv/bin/python` outside Windows):
 
 ```bash
-kind create cluster --config infra/kind/cluster.yaml
+python -m venv .venv
 ```
 
 ```bash
-cd portal && yarn dev
+.venv/Scripts/python -m pip install -r requirements.txt
+```
+
+```bash
+.venv/Scripts/python -m uvicorn catalog.api:app --port 7007
+```
+
+A generated service registers by its own descriptor:
+
+```bash
+curl -X POST localhost:7007/entities -H "content-type: application/yaml" --data-binary @generated/payments-api/catalog-info.yaml
 ```
 
 | Surface | URL |
 |---|---|
-| Backstage portal | http://localhost:3000 |
+| Catalog API | http://localhost:7007/docs |
 | Argo CD | no UI - the core install; `kubectl get applications -n argocd` |
 | Grafana | http://localhost:3001 |
 
@@ -350,14 +361,16 @@ developer@example.local
 
 ## API documentation
 
-DevForge has **no custom frontend** — Backstage is the UI, which is the point of the project. The
-scaffolder and catalog APIs are Backstage's own; any DevForge-specific backend plugin exposes OpenAPI.
+The catalog API generates OpenAPI at http://localhost:7007/docs. `POST /entities` registers a service from its
+catalog-info.yaml, `GET /entities` discovers services (by `owner`, `type`, `lifecycle` or text in `q`),
+`GET /entities/{name}` returns one, and `GET /teams` lists the org model. The portal (DF-20, not built yet) will be a small
+React app over this API; Backstage is the later path (ADR-0001).
 
 ## Verification approach
 
 **Automated tests are deferred** — see `docs/adr/ADR-0002-testing-deferred.md`. Verification here is
 unusually concrete: generate a service, build it, run it and deploy it to kind. Scaffolding from the
-portal (DF-01) joins the check once it exists; deploying through an Argo CD sync (DF-10) already has. A template that produces something that
+portal (DF-20) joins the check once it exists; deploying through an Argo CD sync (DF-10) already has. A template that produces something that
 does not build is a failed feature.
 
 ## Golden path proof
@@ -439,7 +452,7 @@ them, which is an operator decision, not something a scaffolder should assume.
 
 | ADR | Decision | Status |
 |---|---|---|
-| ADR-0001 | Backstage rather than a bespoke portal | to be written with DF-01 |
+| [ADR-0001](docs/adr/ADR-0001-catalog-api-and-react-portal.md) | A catalog API and a React portal now; Backstage later | decided 2026-09-14 |
 | [ADR-0002](docs/adr/ADR-0002-testing-deferred.md) | Automated tests deferred; verification by generating and running | decided 2026-09-09, written 2026-09-13 |
 | [ADR-0003](docs/adr/ADR-0003-opentofu-and-kind.md) | OpenTofu over Terraform; kind over EKS | decided 2026-09-14 |
 

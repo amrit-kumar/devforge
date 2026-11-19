@@ -46,6 +46,11 @@ coverage/
 kubeconfig
 *.kubeconfig
 
+# Python - the platform's own services
+.venv/
+__pycache__/
+catalog/catalog.db
+
 generated/
 *.log
 *.err

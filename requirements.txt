@@ -1,0 +1,5 @@
+# DevForge's own services: the catalog API (DF-01). Pinned, so the platform's tooling does not drift underneath it.
+fastapi==0.115.6
+uvicorn==0.34.0
+pydantic==2.10.4
+pyyaml==6.0.2
