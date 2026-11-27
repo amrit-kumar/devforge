@@ -15,7 +15,7 @@ where a feature needs one.
 - **DF-01 is a small catalog API** (`catalog/api.py`: FastAPI over SQLite). It registers and discovers services by the
   descriptor every generated service already carries - Backstage's `catalog-info.yaml` - and checks owners against an org
   model (`catalog/org.yaml`) written as Backstage Group entities.
-- **DF-20 will be a small React portal** over that API: the one DevForge feature that is a UI in itself. React because
+- **DF-20 is a small React portal** over that API: the one DevForge feature that is a UI in itself. React because
   TenantSphere's console is Angular, and the portfolio shows one of each.
 - **Backstage stays the upgrade path.** The descriptors and the org model are already in its formats, so it can read the
   same files later without a migration.

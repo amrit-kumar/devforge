@@ -3,7 +3,7 @@
 Internal Developer Platform — a service catalog, golden-path templates and self-service provisioning
 that turn "start a new production service" from a two-week copy-paste exercise into a form submission.
 
-> **Status: 19 of 20 features working** (DF-01 … DF-19). The golden path is verified by
+> **Status: 20 of 20 features working** (DF-01 … DF-20). The golden path is verified by
 > generating a service and running it — see [Golden path](#golden-path-proof).
 
 ---
@@ -85,6 +85,7 @@ shows which services actually meet the standard.
 | Technology | Why it is here |
 |---|---|
 | Catalog API (FastAPI) | Registers and discovers services by their Backstage-format catalog-info.yaml, with owners checked against an org model. Backstage itself is the later path (ADR-0001) |
+| React + Vite | The portal (DF-20): self-service creation and the catalog, served by the catalog API. React because TenantSphere's console is Angular |
 | Node 22 | Backstage's runtime; shares the toolchain with the portfolio's Angular projects |
 | Java 21 + Spring Boot 4.1 | The golden-path service template — the thing being generated |
 | Helm | Reusable, parameterised deployments |
@@ -127,7 +128,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-17 | RBAC — platform permissions | ✅ done | **a team deploys to its dev namespace; refused in prod, in another team's namespace, on its quota and on Secrets** |
 | DF-18 | Deployment strategies — rolling, blue-green, canary | ✅ done | **on kind: 0 of 3,567 requests failed across a rolling update; blue-green switched and rolled back; a one-in-four canary answered 88 of 400** |
 | DF-19 | Golden path — Java service | ✅ done | 1 of 3 paths |
-| DF-20 | Developer portal UI — self-service provisioning | ⏳ planned | |
+| DF-20 | Developer portal UI — self-service provisioning | ✅ done | **a service created from the React portal: 18 files, registered in the catalog and scored; a duplicate name refused on screen** |
 
 Legend: ⏳ planned · 🚧 in progress · ✅ done
 
@@ -192,7 +193,7 @@ devforge/
 
 **Prerequisites** — Java 21, Docker Desktop, and `kubectl` pointed at a local cluster (kind here). Helm and OpenTofu run
 from their images (`alpine/helm:4.3.0`, `ghcr.io/opentofu/opentofu:1.12.6`) rather than being installed. Python 3.12 runs
-the scaffolder, the scorecard and the catalog API; Node arrives with the portal (DF-20).
+the scaffolder, the scorecard and the catalog API; Node 20.19+ or 22.12+ builds the portal (DF-20).
 
 **The catalog (DF-01).** A virtual environment for the platform's own Python services, then the API
 (`.venv/bin/python` outside Windows):
@@ -218,8 +219,23 @@ curl -X POST localhost:7007/entities -H "content-type: application/yaml" --data-
 | Surface | URL |
 |---|---|
 | Catalog API | http://localhost:7007/docs |
+| Portal | http://localhost:7007 |
 | Argo CD | no UI - the core install; `kubectl get applications -n argocd` |
 | Grafana | http://localhost:3001 |
+
+**The portal (DF-20).** Built once, it is served by the catalog API at http://localhost:7007:
+
+```bash
+npm --prefix portal install
+```
+
+```bash
+npm --prefix portal run build
+```
+
+Start (or restart) the catalog API after building. A service created from the form is generated under `generated/`,
+registered in the catalog and scored, and shows up in the table; a name already taken is refused. For work on the portal
+itself, `npm --prefix portal run dev` serves it with hot reload and passes API calls through to 7007.
 
 **Deploying a generated service (DF-06).** Build its image, load it into the kind node, render the chart and apply it:
 
@@ -363,14 +379,15 @@ developer@example.local
 
 The catalog API generates OpenAPI at http://localhost:7007/docs. `POST /entities` registers a service from its
 catalog-info.yaml, `GET /entities` discovers services (by `owner`, `type`, `lifecycle` or text in `q`),
-`GET /entities/{name}` returns one, and `GET /teams` lists the org model. The portal (DF-20, not built yet) will be a small
-React app over this API; Backstage is the later path (ADR-0001).
+`GET /entities/{name}` returns one, and `GET /teams` lists the org model. `POST /services` creates a service
+from the golden path, registers it and scores it (DF-20); the React portal in `portal/` is its UI. Backstage is the later
+path (ADR-0001).
 
 ## Verification approach
 
 **Automated tests are deferred** — see `docs/adr/ADR-0002-testing-deferred.md`. Verification here is
 unusually concrete: generate a service, build it, run it and deploy it to kind. Scaffolding from the
-portal (DF-20) joins the check once it exists; deploying through an Argo CD sync (DF-10) already has. A template that produces something that
+portal (DF-20) and deploying through an Argo CD sync (DF-10) are both part of it. A template that produces something that
 does not build is a failed feature.
 
 ## Golden path proof

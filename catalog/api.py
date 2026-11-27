@@ -16,12 +16,20 @@ import os
 import pathlib
 import re
 import sqlite3
+import threading
 
 import yaml
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from scaffolder.scaffold import generate
+from scorecard import scorecard as checks
 
 ROOT = pathlib.Path(__file__).resolve().parent
 DATABASE = pathlib.Path(os.environ.get("DEVFORGE_CATALOG_DB", ROOT / "catalog.db"))
+# Where self-service puts a new service's files (DF-20): the same gitignored directory the command line uses.
+GENERATED = pathlib.Path(os.environ.get("DEVFORGE_GENERATED", ROOT.parent / "generated"))
 NAME = re.compile(r"[a-z][a-z0-9-]{2,39}")
 LIFECYCLES = ("experimental", "production", "deprecated")
 SCHEMA = """
@@ -91,7 +99,10 @@ def validate(text: str) -> dict:
 async def register(request: Request) -> dict:
     """Registers a service from its catalog-info.yaml, sent as the request body. Registering the same name again updates
     the entry: a descriptor changes with its service, and the catalog follows it rather than piling up copies."""
-    descriptor = validate((await request.body()).decode("utf-8", "replace"))
+    return store(validate((await request.body()).decode("utf-8", "replace")))
+
+
+def store(descriptor: dict) -> dict:
     metadata, spec = descriptor["metadata"], descriptor["spec"]
     with catalog() as connection:
         known = connection.execute("SELECT 1 FROM components WHERE name = ?", (metadata["name"],)).fetchone()
@@ -137,3 +148,58 @@ def entity(name: str) -> dict:
 @app.get("/teams")
 def list_teams() -> list[dict]:
     return [{"name": name, "description": description} for name, description in teams().items()]
+
+
+class NewService(BaseModel):
+    name: str = Field(pattern=r"^[a-z][a-z0-9-]{2,39}$")
+    owner: str
+    # One line and no double quotes: the scaffolder renders it inside a quoted YAML string.
+    description: str = Field(min_length=1, max_length=200, pattern=r'^[^"\r\n]+$')
+
+
+# ponytail: one lock for one API process, so two identical requests cannot both pass the "already exists" check. Several
+# processes would need the check and the registration in one database transaction instead.
+creating = threading.Lock()
+
+
+@app.post("/services", status_code=201)
+def create_service(service: NewService) -> dict:
+    """Self-service (DF-20): a service from the golden path, registered in the catalog and scored, in one request - the
+    step that used to wait for a platform engineer."""
+    if service.owner not in teams():
+        raise HTTPException(422, [f"owner {service.owner!r} is not a team in catalog/org.yaml"])
+
+    with creating:
+        target = GENERATED / service.name
+        with catalog() as connection:
+            taken = connection.execute("SELECT 1 FROM components WHERE name = ?", (service.name,)).fetchone()
+        if taken or target.exists():
+            # The command-line scaffolder regenerates in place; a portal must never replace someone's service.
+            raise HTTPException(409, f"a service called {service.name} already exists")
+
+        target, files = generate("java-service", service.name, service.owner, GENERATED,
+                                 description=service.description)
+        text = (target / "catalog-info.yaml").read_text(encoding="utf-8")
+        result = store(validate(text))
+
+    try:
+        path = target.relative_to(ROOT.parent).as_posix()
+    except ValueError:
+        path = target.as_posix()
+    return {
+        "name": service.name,
+        "owner": service.owner,
+        "files": files,
+        "path": path,
+        "catalog": result["result"],
+        # The checks that mean something before the first build: no jar to scan yet, and no traffic to measure.
+        "scorecard": [{"check": name, "verdict": verdict, "detail": detail}
+                      for name, (verdict, detail) in (("catalog", checks.catalog(target, text)),
+                                                      ("docs", checks.docs(target, text)))],
+    }
+
+
+# The built portal (DF-20), served from the same origin as the API it calls. Mounted last, so the API's routes win.
+PORTAL = ROOT.parent / "portal" / "dist"
+if PORTAL.is_dir():
+    app.mount("/", StaticFiles(directory=PORTAL, html=True), name="portal")
