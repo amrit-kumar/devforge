@@ -84,9 +84,10 @@ shows which services actually meet the standard.
 
 | Technology | Why it is here |
 |---|---|
-| Catalog API (FastAPI) | Registers and discovers services by their Backstage-format catalog-info.yaml, with owners checked against an org model. Backstage itself is the later path (ADR-0001) |
-| React + Vite | The portal (DF-20): self-service creation and the catalog, served by the catalog API. React because TenantSphere's console is Angular |
-| Node 22 | Backstage's runtime; shares the toolchain with the portfolio's Angular projects |
+| Backstage | The developer portal (ADR-0004): the catalog, read from DevForge's own descriptor files, and the golden-path template |
+| Catalog API (FastAPI) | Registers and discovers services by their Backstage-format catalog-info.yaml, with owners checked against an org model - the lightweight path beside Backstage (ADR-0001) |
+| React + Vite | The lightweight portal (DF-20): self-service creation and the catalog, served by the catalog API. React because TenantSphere's console is Angular |
+| Node 24 | Backstage's runtime (it takes 22 or 24), with Yarn 4 through corepack; it also builds the React portal |
 | Java 21 + Spring Boot 4.1 | The golden-path service template — the thing being generated |
 | Helm | Reusable, parameterised deployments |
 | kind | Local Kubernetes without EKS or any cloud bill |
@@ -109,7 +110,7 @@ hosted Argo CD→self-hosted in kind.
 
 | ID | Feature | Status | Evidence |
 |---|---|---|---|
-| DF-01 | Service catalog — register and discover services | ✅ done | **generated services registered by their own catalog-info.yaml; unknown owners, bad names and a hostile YAML tag refused; survives a restart** |
+| DF-01 | Service catalog — register and discover services | ✅ done | **generated services registered by their own catalog-info.yaml; unknown owners, bad names and a hostile YAML tag refused; survives a restart. Backstage reads the same files: 3 teams, the golden-path template and the portal, every owner resolved to a team** |
 | DF-02 | Spring service template | ✅ done | **generated, built and ran unedited** |
 | DF-03 | Repository structure generation | ✅ done | 9 files from one command |
 | DF-04 | Standard Dockerfile — multi-stage, non-root | ✅ done | in every generated service |
@@ -139,7 +140,7 @@ Legend: ⏳ planned · 🚧 in progress · ✅ done
 ### M1 — Catalog & first golden path (DF-01 … DF-05)
 
 Backstage running locally with a catalog populated from `catalog-info.yaml` descriptors — ownership,
-lifecycle, dependencies (per ADR-0001, a catalog API over those descriptors for now, and Backstage later). The first scaffolder template producing a complete Spring Boot 4.1 service:
+lifecycle, dependencies (a catalog API over those descriptors first, per ADR-0001, then Backstage over the same files, per ADR-0004). The first scaffolder template producing a complete Spring Boot 4.1 service:
 repository layout, multi-stage Dockerfile with a non-root user and a pinned base image, and a GitHub
 Actions workflow doing build, test and scan. **The generated service is the proof** — it must build and
 run without a human editing it first.
@@ -171,6 +172,7 @@ engineer.
 
 ```
 devforge/
+├── backstage/         the Backstage portal: the catalog and the golden-path template (ADR-0004)
 ├── portal/            the React portal (DF-20)
 ├── templates/
 │   ├── java-service/  golden path 1 — Spring Boot service
@@ -178,7 +180,7 @@ devforge/
 │   └── rest-api/      golden path 3
 ├── catalog/           the catalog API and the org model (DF-01)
 ├── policies/          policy-as-code rules
-├── scaffolder/        renders a template into a service - the stand-in for Backstage's scaffolder
+├── scaffolder/        renders a template into a service, for the catalog API and the React portal
 ├── scorecard/         the developer scorecard
 ├── infra/
 │   ├── helm/  opentofu/  vault/  gitea/  argocd/  kind/
@@ -193,7 +195,8 @@ devforge/
 
 **Prerequisites** — Java 21, Docker Desktop, and `kubectl` pointed at a local cluster (kind here). Helm and OpenTofu run
 from their images (`alpine/helm:4.3.0`, `ghcr.io/opentofu/opentofu:1.12.6`) rather than being installed. Python 3.12 runs
-the scaffolder, the scorecard and the catalog API; Node 20.19+ or 22.12+ builds the portal (DF-20).
+the scaffolder, the scorecard and the catalog API; Node 20.19+ or 22.12+ builds the portal (DF-20), and Backstage takes Node
+22 or 24 with Yarn through corepack.
 
 **The catalog (DF-01).** A virtual environment for the platform's own Python services, then the API
 (`.venv/bin/python` outside Windows):
@@ -222,6 +225,36 @@ curl -X POST localhost:7007/entities -H "content-type: application/yaml" --data-
 | Portal | http://localhost:7007 |
 | Argo CD | no UI - the core install; `kubectl get applications -n argocd` |
 | Grafana | http://localhost:3001 |
+| Backstage backend | http://localhost:7008 |
+
+**Backstage (ADR-0004).** The portal reads DevForge's own files - `catalog/org.yaml`, the golden-path template and every
+`generated/*/catalog-info.yaml` - so nothing is copied into it. Yarn comes through corepack (`corepack enable`, or with
+`--install-directory <dir>` where the Node folder is not writable), and the install is large: 2,717 packages, 1.08 GiB.
+
+```bash
+cd backstage
+```
+
+```bash
+yarn install
+```
+
+```bash
+yarn workspace backend start
+```
+
+Every catalog call needs a token; locally, a guest one does:
+
+```bash
+curl "http://localhost:7008/api/auth/guest/refresh?env=development"
+```
+
+```bash
+curl -H "Authorization: Bearer <token>" http://localhost:7008/api/catalog/entities
+```
+
+Measured locally: the backend ready in 12 s; the catalog held the 3 teams, the golden-path template and the portal
+itself, every owner resolving to a team; a request without a token refused with 401.
 
 **The portal (DF-20).** Built once, it is served by the catalog API at http://localhost:7007:
 
@@ -380,8 +413,8 @@ developer@example.local
 The catalog API generates OpenAPI at http://localhost:7007/docs. `POST /entities` registers a service from its
 catalog-info.yaml, `GET /entities` discovers services (by `owner`, `type`, `lifecycle` or text in `q`),
 `GET /entities/{name}` returns one, and `GET /teams` lists the org model. `POST /services` creates a service
-from the golden path, registers it and scores it (DF-20); the React portal in `portal/` is its UI. Backstage is the later
-path (ADR-0001).
+from the golden path, registers it and scores it (DF-20); the React portal in `portal/` is its UI. Backstage serves the
+same catalog, from the same files, on port 7008 (ADR-0004).
 
 ## Verification approach
 
@@ -469,9 +502,10 @@ them, which is an operator decision, not something a scaffolder should assume.
 
 | ADR | Decision | Status |
 |---|---|---|
-| [ADR-0001](docs/adr/ADR-0001-catalog-api-and-react-portal.md) | A catalog API and a React portal now; Backstage later | decided 2026-09-14 |
+| [ADR-0001](docs/adr/ADR-0001-catalog-api-and-react-portal.md) | A catalog API and a React portal now; Backstage later | decided 2026-09-14; its Backstage part carried out by ADR-0004 |
 | [ADR-0002](docs/adr/ADR-0002-testing-deferred.md) | Automated tests deferred; verification by generating and running | decided 2026-09-09, written 2026-09-13 |
 | [ADR-0003](docs/adr/ADR-0003-opentofu-and-kind.md) | OpenTofu over Terraform; kind over EKS | decided 2026-09-14 |
+| [ADR-0004](docs/adr/ADR-0004-backstage-portal.md) | Backstage as the portal, reading the files DevForge already has | decided 2026-09-14 |
 
 ## Conventions
 

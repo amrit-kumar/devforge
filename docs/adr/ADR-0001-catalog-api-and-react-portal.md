@@ -1,6 +1,6 @@
 # ADR-0001: A catalog API and a React portal now; Backstage later
 
-- Status: accepted
+- Status: accepted; its "Backstage later" is carried out by ADR-0004
 - Decided: 2026-09-14, with DF-01 - replacing the original plan to start from Backstage
 
 ## Context

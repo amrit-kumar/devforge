@@ -1,0 +1,9 @@
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: devforge-backstage
+  description: DevForge's developer portal - the service catalog and the golden-path templates, in Backstage.
+spec:
+  type: website
+  owner: platform-team
+  lifecycle: experimental

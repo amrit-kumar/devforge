@@ -8,7 +8,7 @@ metadata:
     chart already wired up. The golden path: the supported route is also the easiest one.
   tags: [java, spring-boot, recommended]
 spec:
-  owner: platform
+  owner: platform-team
   type: service
 
   parameters:
