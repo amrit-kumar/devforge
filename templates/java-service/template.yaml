@@ -23,6 +23,16 @@ spec:
         owner:
           title: Owning team
           type: string
+          ui:field: OwnerPicker
+          ui:options:
+            catalogFilter:
+              kind: Group
+        description:
+          title: Description
+          type: string
+          description: one line on what the service is for
+          # The descriptor quotes it, so a double quote or a backslash would break the YAML it lands in.
+          pattern: '^[^"\\]*$'
         port:
           title: HTTP port
           type: integer
@@ -36,14 +46,31 @@ spec:
         url: ./skeleton
         values:
           name: ${{ parameters.name }}
-          owner: ${{ parameters.owner }}
+          # The picker answers with an entity reference, group:default/payments-team; descriptors name the team alone.
+          # Quoted, or the braces and colons in the filter's options read as a YAML mapping.
+          owner: "${{ parameters.owner | parseEntityRef({ defaultKind: 'group', defaultNamespace: 'default' }) | pick('name') }}"
+          description: ${{ parameters.description }}
           port: ${{ parameters.port }}
 
-    # Publishing is deliberately not wired up here. A template that creates repositories needs
-    # credentials and the authority to use them, and that is an operator decision rather than
-    # something a scaffolder should assume.
-    - id: register
-      name: Register in the catalog
-      action: catalog:register
+    # The platform's policies travel with every generated service (DF-15), whose CI checks its chart against them - as
+    # they do from DevForge's own scaffolder.
+    - id: policies
+      name: Add the platform's policies
+      action: devforge:fetch:policies
+
+    # Written next to the repository, in generated/<name>, where the catalog's generated/* location picks it up.
+    # Publishing to a repository instead is deliberately not wired up: that needs credentials and the authority to use
+    # them, which is an operator's decision rather than something a scaffolder should assume.
+    - id: publish
+      name: Write the service
+      action: devforge:publish:local
       input:
-        catalogInfoPath: /catalog-info.yaml
+        name: ${{ parameters.name }}
+
+  output:
+    links:
+      - title: Open it in the catalog
+        entityRef: component:default/${{ parameters.name }}
+    text:
+      - title: Written to
+        content: ${{ steps.publish.output.path }}

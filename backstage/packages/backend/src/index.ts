@@ -19,6 +19,8 @@ backend.add(import('@backstage/plugin-scaffolder-backend-module-github'));
 backend.add(
   import('@backstage/plugin-scaffolder-backend-module-notifications'),
 );
+// DevForge: a golden-path service gets the platform's policies, then is written to generated/<name> (DF-20)
+backend.add(import('./modules/devforgeActions'));
 
 // techdocs plugin
 backend.add(import('@backstage/plugin-techdocs-backend'));

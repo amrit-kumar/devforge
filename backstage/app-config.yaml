@@ -176,6 +176,13 @@ auth:
 scaffolder:
   # see https://backstage.io/docs/features/software-templates/configuration for software template options
 
+# DevForge's scaffolder actions (DF-20), their paths resolved from packages/backend like the catalog's file locations below.
+devforge:
+  # Where devforge:publish:local writes a generated service - the generated/ that the last catalog location reads.
+  generatedDirectory: ../../../../generated
+  # The platform's policies, which devforge:fetch:policies copies into every generated service (DF-15).
+  policiesDirectory: ../../../policies
+
 catalog:
   import:
     entityFilename: catalog-info.yaml

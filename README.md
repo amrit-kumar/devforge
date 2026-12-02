@@ -84,7 +84,7 @@ shows which services actually meet the standard.
 
 | Technology | Why it is here |
 |---|---|
-| Backstage | The developer portal (ADR-0004): the catalog, read from DevForge's own descriptor files, and the golden-path template |
+| Backstage | The developer portal (ADR-0004): the catalog, read from DevForge's own descriptor files, and services created from the golden-path template through two DevForge scaffolder actions |
 | Catalog API (FastAPI) | Registers and discovers services by their Backstage-format catalog-info.yaml, with owners checked against an org model - the lightweight path beside Backstage (ADR-0001) |
 | React + Vite | The lightweight portal (DF-20): self-service creation and the catalog, served by the catalog API. React because TenantSphere's console is Angular |
 | Node 24 | Backstage's runtime (it takes 22 or 24), with Yarn 4 through corepack; it also builds the React portal |
@@ -129,7 +129,7 @@ hosted Argo CD→self-hosted in kind.
 | DF-17 | RBAC — platform permissions | ✅ done | **a team deploys to its dev namespace; refused in prod, in another team's namespace, on its quota and on Secrets** |
 | DF-18 | Deployment strategies — rolling, blue-green, canary | ✅ done | **on kind: 0 of 3,567 requests failed across a rolling update; blue-green switched and rolled back; a one-in-four canary answered 88 of 400** |
 | DF-19 | Golden path — Java service | ✅ done | 1 of 3 paths |
-| DF-20 | Developer portal UI — self-service provisioning | ✅ done | **a service created from the React portal: 18 files, registered in the catalog and scored; a duplicate name refused on screen** |
+| DF-20 | Developer portal UI — self-service provisioning | ✅ done | **a service created from the React portal: 18 files, registered in the catalog and scored; a duplicate name refused on screen. In Backstage: created from the template's form and in the catalog 106 s later with no refresh; byte-identical to DevForge's own scaffolder, built, and 21 of 21 policy tests passed** |
 
 Legend: ⏳ planned · 🚧 in progress · ✅ done
 
@@ -172,7 +172,7 @@ engineer.
 
 ```
 devforge/
-├── backstage/         the Backstage portal: the catalog and the golden-path template (ADR-0004)
+├── backstage/         the Backstage portal: the catalog, and services created from the golden path (ADR-0004)
 ├── portal/            the React portal (DF-20)
 ├── templates/
 │   ├── java-service/  golden path 1 — Spring Boot service
@@ -225,6 +225,7 @@ curl -X POST localhost:7007/entities -H "content-type: application/yaml" --data-
 | Portal | http://localhost:7007 |
 | Argo CD | no UI - the core install; `kubectl get applications -n argocd` |
 | Grafana | http://localhost:3001 |
+| Backstage | http://localhost:3000 |
 | Backstage backend | http://localhost:7008 |
 
 **Backstage (ADR-0004).** The portal reads DevForge's own files - `catalog/org.yaml`, the golden-path template and every
@@ -255,6 +256,19 @@ curl -H "Authorization: Bearer <token>" http://localhost:7008/api/catalog/entiti
 
 Measured locally: the backend ready in 12 s; the catalog held the 3 teams, the golden-path template and the portal
 itself, every owner resolving to a team; a request without a token refused with 401.
+
+The whole portal - the catalog and the Create page - comes up on http://localhost:3000, signing in as a guest:
+
+```bash
+yarn start
+```
+
+Create → Production Java service asks for a name, an owning team picked from the catalog, a description and a port. The
+service is written to `generated/<name>` with the platform's policies in `policy/`, a name already taken is refused, and
+the catalog lists the new service on its next pass over `generated/*`. Measured locally: a service created from the form
+ran its three steps in about a second and was in the catalog 106 s later, with no refresh asked for. Created through the
+scaffolder's API with the same values, a service was byte-identical to what DevForge's own scaffolder makes (18 of 18
+files), built with Maven, and passed 21 of 21 of its own pipeline's policy tests.
 
 **The portal (DF-20).** Built once, it is served by the catalog API at http://localhost:7007:
 
