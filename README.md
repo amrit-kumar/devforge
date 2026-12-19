@@ -158,6 +158,60 @@ over the last hour, from Prometheus, against the objective in `catalog-info.yaml
 measured. The golden path passed, and a copy with no owner, no README, a critical CVE and 17% server errors failed all
 four checks.
 
+## A run, end to end
+
+One command generates a service, and nothing in it is edited afterwards:
+
+```
+python scaffolder/scaffold.py java-service --name billing-api --owner payments-team \
+  --description "Issues invoices and tracks what is owed." --out ./generated
+
+generated billing-api -> generated/billing-api (18 files)
+mvn -q package      exit 0, target/billing-api-0.1.0-SNAPSHOT.jar
+
+GET /                 {"service":"billing-api","environment":"local","owner":"payments-team","version":"local"}
+readiness on :9090    {"status":"UP"}
+liveness  on :9090    {"status":"UP"}
+GET /actuator on :8080   404          <- the management split is real, not a note in a file
+/actuator/prometheus     369 lines
+```
+
+Its chart renders and passes the platform's own policies, which the scaffolder copied into the service:
+
+```
+helm template billing-api helm/          95 lines of manifests
+conftest test --policy policy manifests.yaml
+  21 tests, 21 passed, 0 warnings, 0 failures, 0 exceptions
+```
+
+It registers itself in the catalog by the descriptor it was generated with, and appears in the portal:
+
+```
+POST /entities  (content-type: application/yaml, its own catalog-info.yaml)
+  {"name":"billing-api","result":"registered"}
+```
+
+![The DevForge portal, with the new service in the catalog](docs/screenshots/portal.png)
+
+![The catalog API's generated documentation](docs/screenshots/catalog-api-docs.png)
+
+Then the scorecard, which is the part that refuses to be talked round:
+
+```
+billing-api (owner: payments-team)
+  catalog          pass          owner, lifecycle and description set
+  docs             pass          README.md, 11 lines beyond headings
+  vulnerabilities  fail          5 HIGH/CRITICAL, 0 critical: CVE-2026-68497, CVE-2026-89407, CVE-2026-89425
+  slo              not measured  no Prometheus to ask
+  coverage         not measured  no JaCoCo report - automated tests are deferred in this portfolio (ADR-0002)
+  overall          fail
+```
+
+That `fail` is the scorecard working, not the platform breaking. The golden path passed its scans when it was
+written; months later the same jar carries five HIGH or CRITICAL advisories that have been published since, and the
+scorecard says so without being asked. A platform that only ever reports green is one nobody should trust. The fix
+is to bump the template's managed versions and regenerate, which is the loop this is meant to drive.
+
 ## Tech stack
 
 | Area | Used |
